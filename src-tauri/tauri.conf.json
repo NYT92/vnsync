@@ -4,9 +4,9 @@
   "version": "../package.json",
   "identifier": "me.nyt92.vnsync",
   "build": {
-    "beforeDevCommand": "npm --prefix frontend run dev",
+    "beforeDevCommand": "bun run --cwd frontend dev",
     "devUrl": "http://localhost:5173",
-    "beforeBuildCommand": "npm --prefix frontend run build",
+    "beforeBuildCommand": "bun run --cwd frontend build",
     "frontendDist": "../frontend/dist"
   },
   "app": {

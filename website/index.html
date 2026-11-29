@@ -286,7 +286,6 @@
         <a href="#download">Download</a>
         <a href="#screenshots">Screenshots</a>
         <a href="#features">Features</a>
-        <a href="#details">Technical Info</a>
         <a href="docs.html">Docs</a>
         <a href="https://github.com/NYT92/vnsync" target="_blank" rel="noopener">GitHub</a>
       </nav>
@@ -391,44 +390,12 @@
         </div>
         <div class="feature-item">
           <h3>Unified Storage Backends</h3>
-          <p>Powered by Apache OpenDAL. Sync via S3-compatible storage (Cloudflare R2, AWS S3, MinIO, Backblaze B2), WebDAV (Nextcloud, ownCloud, Synology), or local/network folders.</p>
+          <p>Powered by Apache OpenDAL. Sync via S3-compatible storage (Cloudflare R2, AWS S3, Garage, Backblaze B2), WebDAV (Nextcloud, ownCloud, Synology), or local/network folders.</p>
         </div>
         <div class="feature-item">
           <h3>VNDB Metadata &amp; Launcher</h3>
           <p>Fetches game titles, Japanese titles, cover art, and descriptions from VNDB API v2. Launches games with pre-flight save pull, tracks playtime, and snapshots on exit.</p>
         </div>
-      </div>
-    </section>
-
-    <section id="details">
-      <h2>Technical Specifications</h2>
-      <table>
-        <tbody>
-          <tr>
-            <th>Supported Engines</th>
-            <td>Ren'Py, RPG Maker (MV / MZ / VX Ace / VX / XP), Kirikiri / KAG, Unity, and custom path rules</td>
-          </tr>
-          <tr>
-            <th>Sync Storage Backends</th>
-            <td>S3 / R2 / B2 / MinIO, WebDAV (Nextcloud / ownCloud), Local &amp; Shared Network Folders</td>
-          </tr>
-          <tr>
-            <th>Archive &amp; Integrity</th>
-            <td>Zstandard (<code>.tar.zst</code>) compression with deterministic BLAKE3 content hashing</td>
-          </tr>
-          <tr>
-            <th>Stack</th>
-            <td>Tauri v2 (Rust backend, SQLite local catalog) + Vue 3 / Nuxt UI v4 frontend</td>
-          </tr>
-          <tr>
-            <th>License</th>
-            <td>GPL-3.0 Open Source</td>
-          </tr>
-        </tbody>
-      </table>
-
-      <div class="notice">
-        <strong>Development Status:</strong> VNSync is under active development. Automatic local backup snapshots are created before any sync overwrite, but keeping independent backups of critical saves is always recommended.
       </div>
     </section>
   </main>

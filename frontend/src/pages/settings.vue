@@ -84,7 +84,7 @@ const activeProfile = ref<StorageProfile>({
 })
 
 const providerOptions = [
-  { label: 'S3-Compatible (Cloudflare R2, AWS S3, MinIO, Backblaze B2)', value: 's3' },
+  { label: 'S3-Compatible (Cloudflare R2, AWS S3, Garage, Backblaze B2)', value: 's3' },
   { label: 'WebDAV (Nextcloud, ownCloud, Synology, Self-Hosted)', value: 'webdav' },
   { label: 'Local / Shared Folder (Syncthing, Google Drive, NAS)', value: 'local_fs' },
   { label: 'VNSync Server (Self-Hosted)', value: 'vnsync_server' }
@@ -405,7 +405,7 @@ const handleSaveAll = async () => {
                 >
                   <UFormField
                     label="Endpoint URL"
-                    help="Leave blank for AWS S3, or enter Cloudflare R2 / MinIO URL."
+                    help="Leave blank for AWS S3, or enter Cloudflare R2 / Garage URL."
                   >
                     <UInput
                       v-model="activeProfile.endpoint"

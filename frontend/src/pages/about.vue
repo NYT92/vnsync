@@ -20,7 +20,7 @@ const features = [
     icon: 'i-tabler-bucket',
     title: 'Unified Cloud Storage (OpenDAL)',
     description:
-      'Supports Cloudflare R2, AWS S3, MinIO, Backblaze B2, WebDAV (Nextcloud), and local/NAS folders.'
+      'Supports Cloudflare R2, AWS S3, Garage, Backblaze B2, WebDAV (Nextcloud), and local/NAS folders.'
   },
   {
     icon: 'i-heroicons-arrows-right-left',

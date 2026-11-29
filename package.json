@@ -1,10 +1,10 @@
 {
   "name": "vnsync",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "private": true,
   "scripts": {
-    "dev": "npm --prefix frontend exec -- tauri dev",
-    "build": "npm --prefix frontend exec -- tauri build",
-    "tauri": "npm --prefix frontend exec -- tauri"
+    "dev": "bun frontend/node_modules/@tauri-apps/cli/tauri.js dev",
+    "build": "bun frontend/node_modules/@tauri-apps/cli/tauri.js build",
+    "tauri": "bun frontend/node_modules/@tauri-apps/cli/tauri.js"
   }
 }

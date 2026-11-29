@@ -9,7 +9,7 @@
     "dev": "vite",
     "tauri:dev": "tauri dev -c ../src-tauri/tauri.conf.json",
     "tauri:build": "tauri build -c ../src-tauri/tauri.conf.json",
-    "build": "run-s \"build-only {@}\" type-check --",
+    "build": "bun run build-only && bun run type-check",
     "preview": "vite preview",
     "build-only": "vite build",
     "type-check": "vue-tsc --build"
@@ -31,7 +31,6 @@
     "@types/node": "^22.18.6",
     "@vitejs/plugin-vue": "^6.0.1",
     "@vue/tsconfig": "^0.8.1",
-    "npm-run-all2": "^8.0.4",
     "typescript": "~5.9.0",
     "vite": "npm:rolldown-vite@latest",
     "vite-plugin-vue-devtools": "^8.0.2",

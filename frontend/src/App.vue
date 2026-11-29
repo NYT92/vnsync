@@ -191,6 +191,13 @@ onUnmounted(() => {
   unlisteners.forEach((u) => u());
 });
 
+// Taller, roomier sidebar links like a typical dashboard.
+const navUi = {
+  list: "space-y-1",
+  link: "px-3 py-2.5 gap-3 text-[15px]",
+  linkLeadingIcon: "size-5",
+};
+
 const navItems: NavigationMenuItem[][] = [
   [
     {
@@ -268,12 +275,14 @@ const navItems: NavigationMenuItem[][] = [
                 :collapsed="collapsed"
                 :items="navItems[0]"
                 orientation="vertical"
+                :ui="navUi"
               />
 
               <UNavigationMenu
                 :collapsed="collapsed"
                 :items="navItems[1]"
                 orientation="vertical"
+                :ui="navUi"
                 class="mt-auto"
               />
             </template>

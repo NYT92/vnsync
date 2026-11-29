@@ -2,11 +2,14 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import test from "node:test";
+import { test } from "bun:test";
 
 process.env.SECRET = "test-secret";
 process.env.KEEP_SNAPSHOTS = "2";
 process.env.DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "vnsync-server-"));
+// Never touch the bucket from .env. Set TEST_BUCKET_NAME (plus ACCESS_KEY etc.) to run against S3.
+process.env.BUCKET_NAME = process.env.TEST_BUCKET_NAME ?? "";
+process.env.S3_PREFIX = `vnsync-test-${Date.now()}`;
 const { app } = await import("./index.ts");
 
 const auth = { authorization: "Bearer test-secret" };

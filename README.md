@@ -12,7 +12,7 @@ Cross-platform Visual Novel & RPG save synchronization manager built with **Taur
 - **Engine Fingerprinting**: Automatically detects save directories for Ren'Py, RPG Maker (MV, MZ, VX Ace, VX, XP), Kirikiri / KAG (`.xp3`), and Unity games.
 - **Content-Addressable Save Vault**: Packs save directories into deterministic `.tar.zst` archives hashed with **BLAKE3**. Keeps local safety snapshots before any restore or sync overwrite.
 - **Lineage Conflict Detection & Resolution UI**: Tracks parent snapshot IDs and BLAKE3 tree hashes to perform safe fast-forward push/pull or surface side-by-side conflict resolution when two devices diverge.
-- **Unified Storage Backends (Apache OpenDAL)**: Sync via S3-compatible object storage (Cloudflare R2, AWS S3, MinIO, Backblaze B2), WebDAV (Nextcloud, ownCloud, Synology), or local/shared network folders.
+- **Unified Storage Backends (Apache OpenDAL)**: Sync via S3-compatible object storage (Cloudflare R2, AWS S3, Garage, Backblaze B2), WebDAV (Nextcloud, ownCloud, Synology), or local/shared network folders.
 - **VNDB API v2 Integration**: Search and auto-populate Visual Novel titles, Japanese original titles, cover art, developers, release dates, and descriptions.
 - **Game Launcher & Playtime Tracker**: Launches games with pre-flight save pull, tracks playtime duration, and snapshots saves upon exit.
 
@@ -20,13 +20,13 @@ Cross-platform Visual Novel & RPG save synchronization manager built with **Taur
 
 ### Prerequisites
 - **Rust** (stable toolchain via `rustup`)
-- **Node.js** (v20.19+ or v22.12+)
+- **Bun** (v1.2+)
 
 ### Setup & Run
 ```bash
 # Install frontend dependencies
 cd frontend
-npm install
+bun install
 
 # Run Rust backend unit tests
 cd ../src-tauri
@@ -42,10 +42,14 @@ cargo tauri dev
 
 ```bash
 cd server
-npm install
+bun install
 cp .env.example .env   # set SECRET to a long random string
-npm start              # needs Node.js v24.2+
+bun start              # needs Bun 1.2+
 ```
+
+Or with Docker: `cp .env.example .env`, set `SECRET`, then `docker compose up -d`.
+
+Saves go to `DATA_DIR` by default. Set `BUCKET_NAME`, `ACCESS_KEY`, `SECRET_KEY` (and `ENDPOINT`/`REGION` for R2, Garage, B2) to store them in S3 instead.
 
 Or deploy it to Railway in one click and use the `https://` URL it gives you:
 

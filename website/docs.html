@@ -335,7 +335,7 @@
               <tr>
                 <td>S3-Compatible</td>
                 <td>Endpoint URL, Bucket Name, Region, Root Folder Prefix, Access Key ID, Secret Access Key</td>
-                <td>Cloudflare R2, AWS S3, MinIO, Backblaze B2. Leave Endpoint blank for AWS. Use region <code>auto</code> for R2.</td>
+                <td>Cloudflare R2, AWS S3, Garage, Backblaze B2. Leave Endpoint blank for AWS. Use region <code>auto</code> for R2, <code>garage</code> for a default Garage install.</td>
               </tr>
               <tr>
                 <td>WebDAV</td>
@@ -362,21 +362,25 @@
         <h2>Self-hosted server</h2>
         <p>The <code>server/</code> folder in the repository is a small sync server for a home server, NAS, or VPS. Use it instead of S3 or WebDAV when you want to own the storage. It:</p>
         <ul>
-          <li>stores saves as files in one data folder,</li>
+          <li>stores saves as files in one data folder, or in an S3 bucket,</li>
           <li>rejects a push when another device already moved the save forward,</li>
           <li>keeps the last <code>KEEP_SNAPSHOTS</code> snapshots per game and deletes older archives,</li>
           <li>protects every request with one shared token.</li>
         </ul>
 
         <h3 id="server-install">Install &amp; run</h3>
-        <p>Requires <strong>Node.js v24.2 or newer</strong>. The server runs the TypeScript source directly, without a build step.</p>
+        <p>Requires <strong>Bun 1.2 or newer</strong>. The server runs the TypeScript source directly, without a build step.</p>
 <pre><code>git clone https://github.com/NYT92/vnsync.git
 cd vnsync/server
-npm install
+bun install
 cp .env.example .env    # then set SECRET
-npm start</code></pre>
+bun start</code></pre>
+        <p>Or run it with Docker. The compose file keeps <code>DATA_DIR</code> in the <code>vnsync-data</code> volume:</p>
+<pre><code>cd vnsync/server
+cp .env.example .env    # then set SECRET
+docker compose up -d</code></pre>
         <p>Make a strong secret, for example with:</p>
-<pre><code>node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"</code></pre>
+<pre><code>bun -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"</code></pre>
         <p>Or deploy it to Railway in one click. Railway serves it over HTTPS, so use the <code>https://</code> URL it gives you as the Server URL.</p>
         <p><a href="https://railway.com/deploy/6Ym7Dg?referralCode=nyt92railway&amp;utm_medium=integration&amp;utm_source=template&amp;utm_campaign=generic"><img src="https://railway.com/button.svg" alt="Deploy on Railway"></a></p>
         <p>Then in the app on every device:</p>
@@ -387,7 +391,7 @@ npm start</code></pre>
           <li>Enter the <code>SECRET</code> value as <span class="ui">Token</span>.</li>
           <li>Click <span class="ui">Test Connection</span>, then <span class="ui">Save Backend</span>.</li>
         </ol>
-        <p>Other scripts: <code>npm run dev</code> restarts on file changes, <code>npm test</code> runs the server tests.</p>
+        <p>Other scripts: <code>bun run dev</code> restarts on file changes, <code>bun run test</code> runs the server tests.</p>
 
         <h3 id="server-config">Configuration</h3>
         <p>Set these in <code>server/.env</code>:</p>
@@ -400,10 +404,15 @@ npm start</code></pre>
               <tr><td><code>DATA_DIR</code></td><td><code>./data</code></td><td>Folder for all saves. Back up this folder.</td></tr>
               <tr><td><code>KEEP_SNAPSHOTS</code></td><td><code>20</code></td><td>Snapshots kept per game. Older archives are deleted on push.</td></tr>
               <tr><td><code>MAX_UPLOAD_MB</code></td><td><code>512</code></td><td>Largest upload accepted. Bigger uploads get HTTP 413.</td></tr>
+              <tr><td><code>BUCKET_NAME</code></td><td>(empty)</td><td>When set, all data goes to this S3 bucket and <code>DATA_DIR</code> is not used.</td></tr>
+              <tr><td><code>ACCESS_KEY</code>, <code>SECRET_KEY</code></td><td>(empty)</td><td>S3 credentials.</td></tr>
+              <tr><td><code>ENDPOINT</code></td><td>(AWS)</td><td>S3 endpoint for R2, Garage, or B2. Leave empty for AWS.</td></tr>
+              <tr><td><code>REGION</code></td><td>(empty)</td><td>S3 region. Use <code>auto</code> for R2, or <code>s3_region</code> from <code>garage.toml</code> for Garage.</td></tr>
+              <tr><td><code>S3_PREFIX</code></td><td>(empty)</td><td>Folder inside the bucket for all server data.</td></tr>
             </tbody>
           </table>
         </div>
-        <p>Data layout inside <code>DATA_DIR</code>:</p>
+        <p>Data layout inside <code>DATA_DIR</code> (or the bucket):</p>
 <pre><code>games/&lt;game id&gt;/head.json               current head
 games/&lt;game id&gt;/history.jsonl           retained heads, oldest first
 games/&lt;game id&gt;/snapshots/&lt;id&gt;.tar.zst  save archives
@@ -473,7 +482,7 @@ library/catalog.json                    library backup</code></pre>
       <section id="updates">
         <h2>Updates</h2>
         <p>Open <span class="ui">About</span> and click <span class="ui">Check for Updates</span>. VNSync compares your version with the latest GitHub release. New installers are on the <a href="https://github.com/NYT92/vnsync/releases" target="_blank" rel="noopener">releases page</a>.</p>
-        <p>To update the server: <code>git pull</code>, then <code>npm install</code> in <code>server/</code>, then restart it. Your <code>DATA_DIR</code> is not touched.</p>
+        <p>To update the server: <code>git pull</code>, then <code>bun install</code> in <code>server/</code>, then restart it (Docker: <code>docker compose up -d --build</code>). Your <code>DATA_DIR</code> is not touched.</p>
       </section>
 
       <section id="troubleshooting">

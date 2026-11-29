@@ -1,0 +1,15 @@
+services:
+  vnsync:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATA_DIR: /data
+    ports:
+      - "3000:3000"
+    # Holds saves when BUCKET_NAME is empty. Unused with S3, harmless to keep.
+    volumes:
+      - vnsync-data:/data
+
+volumes:
+  vnsync-data:

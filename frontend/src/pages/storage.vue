@@ -17,14 +17,43 @@ const keep = ref(20)
 const busyId = ref<string | null>(null)
 
 const totalLocal = computed(() => usage.value.reduce((n, u) => n + u.localBytes, 0))
+const totalSnapshots = computed(() => usage.value.reduce((n, u) => n + u.snapshotCount, 0))
+const sortedUsage = computed(() => [...usage.value].sort((a, b) => b.localBytes - a.localBytes))
+const maxLocal = computed(() => Math.max(1, ...usage.value.map(u => u.localBytes)))
+
+const cloudHeads = (gameId: string) => {
+  const c = cloud.value[gameId]
+  return Array.isArray(c) ? c : []
+}
+const cloudBytes = (gameId: string) => cloudHeads(gameId).reduce((n, h) => n + h.totalBytes, 0)
+const totalCloud = computed(() => usage.value.reduce((n, u) => n + cloudBytes(u.gameId), 0))
 
 const cloudSummary = (gameId: string) => {
   const c = cloud.value[gameId]
   if (c === undefined) return 'Loading…'
   if (typeof c === 'string') return 'Unavailable'
   if (c.length === 0) return 'None'
-  return `${c.length} saves (${formatBytes(c.reduce((n, h) => n + h.totalBytes, 0))})`
+  return `${c.length} saves · ${formatBytes(cloudBytes(gameId))}`
 }
+
+const gameMenu = (u: GameStorageUsage) => [
+  [
+    {
+      label: 'Open Game',
+      icon: 'i-heroicons-arrow-top-right-on-square',
+      to: `/game/${u.gameId}`
+    }
+  ],
+  [
+    {
+      label: 'Delete Cloud Saves',
+      icon: 'i-heroicons-cloud',
+      color: 'error' as const,
+      disabled: cloudHeads(u.gameId).length === 0,
+      onSelect: () => handleDeleteCloud(u)
+    }
+  ]
+]
 
 const loadCloud = async () => {
   cloud.value = {}
@@ -104,17 +133,20 @@ const handleDeleteCloud = async (game: GameStorageUsage) => {
 }
 </script>
 
+
 <template>
   <UDashboardPanel id="storage-panel">
     <template #header>
       <UDashboardNavbar title="Save Storage">
+        <template #leading>
+          <UDashboardSidebarCollapse />
+        </template>
         <template #right>
           <UButton
             label="Refresh"
             icon="i-heroicons-arrow-path"
             color="neutral"
             variant="subtle"
-            size="lg"
             @click="load"
           />
         </template>
@@ -122,27 +154,39 @@ const handleDeleteCloud = async (game: GameStorageUsage) => {
     </template>
 
     <template #body>
-      <div class="max-w-5xl mx-auto space-y-6">
-        <UCard variant="subtle">
-          <div class="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
-            <div>
-              <h3 class="text-sm font-semibold text-highlighted">
-                Local snapshot vault: {{ formatBytes(totalLocal) }}
-              </h3>
+      <div class="max-w-4xl w-full min-w-0 mx-auto space-y-6">
+        <!-- Totals -->
+        <div class="grid grid-cols-[repeat(auto-fit,minmax(10rem,1fr))] gap-3">
+          <div class="rounded-lg ring-1 ring-default bg-elevated/40 p-4 min-w-0">
+            <p class="text-xs text-muted">This PC</p>
+            <p class="text-xl font-semibold text-highlighted truncate">{{ formatBytes(totalLocal) }}</p>
+            <p class="text-xs text-muted truncate">{{ totalSnapshots }} snapshots</p>
+          </div>
+          <div class="rounded-lg ring-1 ring-default bg-elevated/40 p-4 min-w-0">
+            <p class="text-xs text-muted">Cloud</p>
+            <p class="text-xl font-semibold text-highlighted truncate">{{ formatBytes(totalCloud) }}</p>
+            <p class="text-xs text-muted truncate">across {{ usage.length }} games</p>
+          </div>
+        </div>
+
+        <!-- Clean up -->
+        <UCard variant="outline">
+          <div class="flex flex-wrap items-end justify-between gap-4">
+            <div class="min-w-0 flex-1 basis-64">
+              <h2 class="text-sm font-semibold text-highlighted">Clean up local snapshots</h2>
               <p class="text-xs text-muted">
-                Clean up keeps the newest snapshots, pinned ones and the current HEAD of each game.
+                Keeps the newest snapshots, pinned ones, and the current HEAD of each game. Cloud saves are not touched.
               </p>
             </div>
-            <div class="flex items-end gap-2">
+            <div class="flex flex-wrap items-end gap-2">
               <UFormField label="Keep newest">
-                <UInputNumber v-model="keep" :min="1" :max="500" size="md" class="w-32" />
+                <UInputNumber v-model="keep" :min="1" :max="500" class="w-28" />
               </UFormField>
               <UButton
-                label="Clean Up All Games"
+                label="Clean Up All"
                 icon="i-heroicons-trash"
                 color="warning"
                 variant="subtle"
-                size="md"
                 :loading="busyId === '*'"
                 @click="handlePrune(null)"
               />
@@ -150,62 +194,91 @@ const handleDeleteCloud = async (game: GameStorageUsage) => {
           </div>
         </UCard>
 
-        <UCard variant="outline">
+        <!-- Per game -->
+        <UCard variant="outline" :ui="{ body: 'p-0 sm:p-0' }">
           <UEmpty
             v-if="usage.length === 0"
             icon="i-heroicons-archive-box"
             title="No Games Yet"
             description="Add a game to start tracking its saves."
+            class="p-6"
           />
-          <div v-else class="divide-y divide-default">
-            <div
-              v-for="u in usage"
+          <ul v-else class="divide-y divide-default">
+            <li
+              v-for="u in sortedUsage"
               :key="u.gameId"
-              class="py-3 first:pt-0 last:pb-0 flex flex-col lg:flex-row lg:items-center justify-between gap-3 px-2"
+              class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-4 py-3"
             >
-              <div class="space-y-1 min-w-0">
+              <div class="min-w-0 space-y-1.5">
                 <RouterLink
                   :to="`/game/${u.gameId}`"
-                  class="text-sm font-semibold text-highlighted hover:text-primary truncate block"
+                  class="block text-sm font-semibold text-highlighted hover:text-primary truncate"
+                  :title="u.title"
                 >
                   {{ u.title }}
                 </RouterLink>
-                <div class="flex flex-wrap items-center gap-3 text-xs text-muted">
-                  <span>
-                    This PC: {{ u.snapshotCount }} snapshots ({{ formatBytes(u.localBytes) }})<template
-                      v-if="u.pinnedCount"
-                    >, {{ u.pinnedCount }} pinned</template>
+
+                <div class="h-1.5 rounded-full bg-elevated overflow-hidden" aria-hidden="true">
+                  <div
+                    class="h-full rounded-full bg-primary"
+                    :style="{ width: `${(u.localBytes / maxLocal) * 100}%` }"
+                  />
+                </div>
+
+                <div class="flex flex-wrap gap-x-4 gap-y-0.5 text-xs text-muted">
+                  <span class="inline-flex items-center gap-1 min-w-0">
+                    <UIcon name="i-heroicons-computer-desktop" class="size-3.5 shrink-0" />
+                    <span class="truncate">
+                      {{ u.snapshotCount }} snapshots · {{ formatBytes(u.localBytes) }}<template v-if="u.pinnedCount">
+                        · {{ u.pinnedCount }} pinned</template>
+                    </span>
                   </span>
-                  <span>•</span>
-                  <span :title="typeof cloud[u.gameId] === 'string' ? (cloud[u.gameId] as string) : ''">
-                    Cloud: {{ cloudSummary(u.gameId) }}
+                  <span
+                    class="inline-flex items-center gap-1 min-w-0"
+                    :class="{ 'text-error': typeof cloud[u.gameId] === 'string' }"
+                    :title="typeof cloud[u.gameId] === 'string' ? (cloud[u.gameId] as string) : undefined"
+                  >
+                    <UIcon name="i-heroicons-cloud" class="size-3.5 shrink-0" />
+                    <span class="truncate">{{ cloudSummary(u.gameId) }}</span>
                   </span>
                 </div>
               </div>
 
-              <div class="flex items-center gap-1.5 shrink-0">
+              <div class="flex items-center gap-1">
                 <UButton
                   label="Clean Up"
                   icon="i-heroicons-trash"
                   color="neutral"
                   variant="subtle"
-                  size="md"
+                  size="sm"
+                  class="hidden sm:inline-flex"
                   :loading="busyId === u.gameId"
                   :disabled="u.snapshotCount <= keep"
                   @click="handlePrune(u)"
                 />
                 <UButton
-                  label="Delete Cloud Saves"
-                  icon="i-heroicons-cloud"
-                  color="error"
-                  variant="ghost"
-                  size="md"
-                  :disabled="!Array.isArray(cloud[u.gameId]) || (cloud[u.gameId] as RemoteGameHead[]).length === 0"
-                  @click="handleDeleteCloud(u)"
+                  icon="i-heroicons-trash"
+                  color="neutral"
+                  variant="subtle"
+                  size="sm"
+                  class="sm:hidden"
+                  aria-label="Clean up local snapshots"
+                  :loading="busyId === u.gameId"
+                  :disabled="u.snapshotCount <= keep"
+                  @click="handlePrune(u)"
                 />
+                <UDropdownMenu :items="gameMenu(u)">
+                  <UButton
+                    icon="i-heroicons-ellipsis-vertical"
+                    color="neutral"
+                    variant="ghost"
+                    size="sm"
+                    :aria-label="`More actions for ${u.title}`"
+                  />
+                </UDropdownMenu>
               </div>
-            </div>
-          </div>
+            </li>
+          </ul>
         </UCard>
       </div>
     </template>
