@@ -1,20 +1,32 @@
 # VNSync
 
-this app is totally vibe-coded by me cuz i really need it right now...
+VNSync is an open-source tool for syncing Visual Novel and RPG save files across devices.
 
-Cross-platform Visual Novel & RPG save synchronization manager built with **Tauri v2 (Rust)** and **Vue 3 + Nuxt UI v4**.
-
-<img width="1349" height="854" alt="vnsync_YppzdbcNQ0" src="https://github.com/user-attachments/assets/d30f50b4-9616-441d-8048-4a5b0b9ba5ff" />
+<img width="1349" alt="vnsync_YppzdbcNQ0" src="https://github.com/user-attachments/assets/d30f50b4-9616-441d-8048-4a5b0b9ba5ff" />
 
 ## Features
 
-- **Cross-OS & Steam Deck Save Path Resolver**: Stores portable save path rules (`<game_dir>`, `<win_appdata>`, `<win_locallow>`, `<win_documents>`) and translates them automatically across Windows, macOS, and Linux Wine/Proton `compatdata` prefixes.
-- **Engine Fingerprinting**: Automatically detects save directories for Ren'Py, RPG Maker (MV, MZ, VX Ace, VX, XP), Kirikiri / KAG (`.xp3`), and Unity games.
-- **Content-Addressable Save Vault**: Packs save directories into deterministic `.tar.zst` archives hashed with **BLAKE3**. Keeps local safety snapshots before any restore or sync overwrite.
-- **Lineage Conflict Detection & Resolution UI**: Tracks parent snapshot IDs and BLAKE3 tree hashes to perform safe fast-forward push/pull or surface side-by-side conflict resolution when two devices diverge.
-- **Unified Storage Backends (Apache OpenDAL)**: Sync via S3-compatible object storage (Cloudflare R2, AWS S3, Garage, Backblaze B2), WebDAV (Nextcloud, ownCloud, Synology), or local/shared network folders.
-- **VNDB API v2 Integration**: Search and auto-populate Visual Novel titles, Japanese original titles, cover art, developers, release dates, and descriptions.
-- **Game Launcher & Playtime Tracker**: Launches games with pre-flight save pull, tracks playtime duration, and snapshots saves upon exit.
+- Cross-platform save syncing (Windows, macOS, and Linux / Steam Deck with Wine & Proton)
+- Automatic save folder detection for Ren'Py, RPG Maker, Kirikiri, and Unity games
+- Compressed save snapshots with version history, rollback, and conflict resolution
+- Flexible storage backends: S3-compatible (Cloudflare R2, AWS S3, Backblaze B2, Garage), WebDAV, local/shared folders, or self-hosted server
+- Game metadata and cover art lookup via VNDB
+- Built-in game launcher with playtime tracking, automatic sync on launch/exit, and per-game locale emulation
+- Optional app lock with PIN and Windows Hello
+
+## Installation
+
+1. Download VNsync from [Releases](https://github.com/nyt92/vnsync/releases) and install it on your devices.
+2. Open **Settings** and pick a storage backend (S3, WebDAV, a shared folder, or your own VNSync Server). Click **Test Connection**, then **Save Backend**.
+3. Set a **Device Name** (for example, `Desktop-Win11` or `Steam-Deck`) so you can tell snapshots apart.
+4. Click **Add Game**, pick the game executable, and click **Detect** to find the save folder.
+5. Open the game and click **Sync Saves**. Repeat on the other device, and VNSync downloads the save.
+
+> Use the same storage backend settings on every device. Each device must point to the same bucket, WebDAV folder, shared folder, or server.
+
+## Documentation
+
+You can find the documentation for VNSync on [VNSync Docs](https://vnsync.nsdev.eu.org/docs).
 
 ## Development
 
@@ -36,28 +48,6 @@ cargo test
 cargo tauri dev
 ```
 
-## Self-hosted server
-
-`server/` is a small sync server you can run on a home server or VPS instead of S3/WebDAV. It rejects a push when another device already moved the save forward, keeps the last `KEEP_SNAPSHOTS` snapshots per game, and lists them at `GET /api/games/<game id>/history`.
-
-```bash
-cd server
-bun install
-cp .env.example .env   # set SECRET to a long random string
-bun start              # needs Bun 1.2+
-```
-
-Or with Docker: `cp .env.example .env`, set `SECRET`, then `docker compose up -d`.
-
-Saves go to `DATA_DIR` by default. Set `BUCKET_NAME`, `ACCESS_KEY`, `SECRET_KEY` (and `ENDPOINT`/`REGION` for R2, Garage, B2) to store them in S3 instead.
-
-Or deploy it to Railway in one click and use the `https://` URL it gives you:
-
-[![Deploy on Railway](https://railway.com/button.svg)](https://railway.com/deploy/6Ym7Dg?referralCode=nyt92railway&utm_medium=integration&utm_source=template&utm_campaign=generic)
-
-In the app: **Settings → Cloud & Storage Backend → VNSync Server (Self-Hosted)**, then enter the server URL (for example `http://192.168.1.10:3000`) and the `SECRET` as token.
-
-The token travels in a request header. Put the server behind an HTTPS reverse proxy before you expose it outside your home network.
 
 ## Caution
 

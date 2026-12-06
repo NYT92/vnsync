@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted } from "vue";
+import { ref, computed, watch, onMounted, onUnmounted } from "vue";
 import { useRouter } from "vue-router";
+import { useColorMode } from "@vueuse/core";
 import { getVersion } from "@tauri-apps/api/app";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 
@@ -11,19 +12,48 @@ import AppLogo from "./components/AppLogo.vue";
 import LockScreen from "./components/LockScreen.vue";
 import { VnSyncApi, type BackgroundSyncReport, type LockStatus } from "./services/vnsyncApi";
 import { WindowService } from "./services/windowService";
+import {
+  applyTheme,
+  initThemeFromCache,
+  storeValueToThemeMode,
+  type ThemeMode,
+} from "./services/theme";
 
 const router = useRouter();
 const appVersion = ref("Desktop");
 const deviceName = ref("Unknown Device");
 const activeProvider = ref("Local Vault");
 
-const setTheme = (mode: "light" | "dark" | "system") => {
-  const isDark =
-    mode === "dark" ||
-    (mode === "system" &&
-      window.matchMedia("(prefers-color-scheme: dark)").matches);
-  document.documentElement.classList.toggle("dark", isDark);
+initThemeFromCache();
+const colorMode = useColorMode();
+let syncingTheme = false;
+
+const persistThemeMode = async (mode: ThemeMode) => {
+  try {
+    const current = await VnSyncApi.getAppSettings();
+    if (current && current.theme !== mode) {
+      await VnSyncApi.saveAppSettings({ ...current, theme: mode });
+    }
+  } catch {
+    // fallback in browser preview
+  }
 };
+
+const setTheme = (mode: ThemeMode) => {
+  syncingTheme = true;
+  applyTheme({ mode });
+  syncingTheme = false;
+  void persistThemeMode(mode);
+};
+
+watch(colorMode.store, (val) => {
+  if (syncingTheme) return;
+  const mode = storeValueToThemeMode(val);
+  syncingTheme = true;
+  applyTheme({ mode });
+  syncingTheme = false;
+  void persistThemeMode(mode);
+});
 
 const globalContextItems = computed<ContextMenuItem[][]>(() => [
   [
@@ -94,6 +124,15 @@ const loadSidebarStatus = async () => {
   try {
     const settings = await VnSyncApi.getAppSettings();
     if (settings?.deviceName) deviceName.value = settings.deviceName;
+    if (settings) {
+      syncingTheme = true;
+      applyTheme({
+        mode: settings.theme as ThemeMode,
+        primary: settings.themePrimary,
+        neutral: settings.themeNeutral,
+      });
+      syncingTheme = false;
+    }
     const profiles = await VnSyncApi.getStorageProfiles();
     const active = profiles.find((p) => p.isActive);
     if (active)
@@ -191,12 +230,14 @@ onUnmounted(() => {
   unlisteners.forEach((u) => u());
 });
 
-// Taller, roomier sidebar links like a typical dashboard.
-const navUi = {
+// Taller, roomier sidebar links when expanded; centered square icons when collapsed.
+const navUi = (collapsed: boolean) => ({
   list: "space-y-1",
-  link: "px-3 py-2.5 gap-3 text-[15px]",
+  link: collapsed
+    ? "justify-center px-1.5 py-1.5"
+    : "px-3 py-2.5 gap-3 text-[15px]",
   linkLeadingIcon: "size-5",
-};
+});
 
 const navItems: NavigationMenuItem[][] = [
   [
@@ -275,14 +316,14 @@ const navItems: NavigationMenuItem[][] = [
                 :collapsed="collapsed"
                 :items="navItems[0]"
                 orientation="vertical"
-                :ui="navUi"
+                :ui="navUi(collapsed)"
               />
 
               <UNavigationMenu
                 :collapsed="collapsed"
                 :items="navItems[1]"
                 orientation="vertical"
-                :ui="navUi"
+                :ui="navUi(collapsed)"
                 class="mt-auto"
               />
             </template>

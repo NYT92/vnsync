@@ -1,11 +1,14 @@
 <script setup lang="ts">
 import { ref, computed, watch } from 'vue'
 import { open as openDialog } from '@tauri-apps/plugin-dialog'
+import type { TabsItem } from '@nuxt/ui'
 import {
   VnSyncApi,
+  buildLocaleSelectItems,
   type Game,
   type VndbResult,
-  type SaveLocationEntry
+  type SaveLocationEntry,
+  type LocaleEmulatorStatus
 } from '@/services/vnsyncApi'
 
 const props = defineProps<{
@@ -37,6 +40,7 @@ const form = ref<Game>({
   thumbnail: '',
   exePath: '',
   protonPrefix: '',
+  launchLocale: '',
   savePaths: [],
   playtimeSeconds: 0,
   lastPlayedAt: null,
@@ -47,9 +51,16 @@ const form = ref<Game>({
 const vndbQuery = ref('')
 const vndbResults = ref<VndbResult[]>([])
 const isSearchingVndb = ref(false)
+const showVndbSearch = ref(false)
+const activeTab = ref('details')
 const resolvedPreview = ref<string[]>([])
 const newSavePath = ref('')
 const isSaving = ref(false)
+
+const editTabs: TabsItem[] = [
+  { label: 'Details', icon: 'i-heroicons-document-text', value: 'details', slot: 'details' },
+  { label: 'Launch & Saves', icon: 'i-heroicons-folder-open', value: 'saves', slot: 'saves' }
+]
 
 const engines = [
   'Ren\'Py',
@@ -71,6 +82,18 @@ const statuses = ['Not Started', 'Playing', 'Completed', 'On Hold', 'Dropped']
 
 const savePresets = ref<SaveLocationEntry[]>([])
 const selectedPresetId = ref('')
+const localeStatus = ref<LocaleEmulatorStatus | null>(null)
+
+const localeSelectItems = computed(() =>
+  buildLocaleSelectItems(localeStatus.value?.profiles)
+)
+
+const selectedLocale = computed({
+  get: () => form.value.launchLocale?.trim() || 'system',
+  set: (val: string) => {
+    form.value.launchLocale = val === 'system' ? '' : val
+  }
+})
 
 const presetSelectItems = computed(() =>
   savePresets.value.map(p => ({
@@ -106,9 +129,15 @@ watch(
       }
       vndbQuery.value = g.title
       vndbResults.value = []
+      showVndbSearch.value = false
+      activeTab.value = 'details'
       selectedPresetId.value = ''
-      const db = await VnSyncApi.getSaveLocationDb().catch(() => null)
+      const [db, loc] = await Promise.all([
+        VnSyncApi.getSaveLocationDb().catch(() => null),
+        VnSyncApi.getLocaleEmulatorStatus().catch(() => null)
+      ])
       if (db) savePresets.value = db.entries
+      if (loc) localeStatus.value = loc
       await refreshPreview()
     }
   },
@@ -143,6 +172,7 @@ const applyVndbEntry = (entry: VndbResult) => {
     form.value.thumbnail = entry.imageUrl
   }
   vndbResults.value = []
+  showVndbSearch.value = false
   toast.add({
     title: 'VNDB Metadata Applied',
     description: `Updated fields from ${entry.title} (${entry.id})`,
@@ -293,235 +323,277 @@ const handleSave = async () => {
 <template>
   <USlideover
     v-model:open="isOpen"
-    title="Edit Game & Metadata"
-    description="Update VNDB metadata, cover art, progress, executable path, or cross-platform save rules."
-    :ui="{ content: 'top-8 max-h-[calc(100%-2rem)]', overlay: 'top-8' }"
+    title="Edit Game"
+    :description="form.title || undefined"
+    :ui="{ content: 'top-8 max-h-[calc(100%-2rem)] sm:max-w-lg', overlay: 'top-8' }"
   >
     <template #body>
-      <div class="space-y-5">
-        <!-- Quick VNDB Re-fetch -->
-        <UCard variant="subtle">
-          <div class="space-y-3">
-            <UFormField label="Fetch / Refresh from VNDB">
-              <UFieldGroup class="w-full" size="md">
-                <UInput
-                  v-model="vndbQuery"
-                  icon="i-heroicons-magnifying-glass"
-                  placeholder="Search VNDB..."
-                  size="md"
-                  class="flex-1"
-                  @keyup.enter="handleSearchVndb"
-                />
+      <UTabs v-model="activeTab" :items="editTabs" class="w-full" :ui="{ content: 'pt-4' }">
+        <template #details>
+          <div class="space-y-4">
+            <!-- Compact VNDB Lookup Toggle -->
+            <div class="space-y-2.5">
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-xs font-medium text-muted">Metadata</span>
                 <UButton
-                  label="Search"
+                  :label="showVndbSearch ? 'Close VNDB' : 'Fetch from VNDB'"
+                  :icon="showVndbSearch ? 'i-heroicons-x-mark' : 'i-heroicons-sparkles'"
                   color="primary"
-                  variant="subtle"
-                  size="md"
-                  :loading="isSearchingVndb"
-                  @click="handleSearchVndb"
+                  variant="soft"
+                  size="xs"
+                  @click="showVndbSearch = !showVndbSearch"
                 />
-              </UFieldGroup>
-            </UFormField>
+              </div>
 
-            <div
-              v-if="vndbResults.length > 0"
-              class="space-y-1.5 max-h-48 overflow-y-auto pr-1"
-            >
               <div
-                v-for="item in vndbResults"
-                :key="item.id"
-                class="flex items-center gap-2.5 p-2 rounded-md bg-default hover:ring-1 hover:ring-primary cursor-pointer"
-                @click="applyVndbEntry(item)"
+                v-if="showVndbSearch"
+                class="space-y-2.5 p-3 rounded-lg bg-elevated/50 border border-default"
               >
-                <img
-                  v-if="item.imageUrl"
-                  :src="item.imageUrl"
-                  :alt="item.title"
-                  class="w-9 h-12 object-cover rounded shrink-0"
-                />
-                <div class="min-w-0 flex-1">
-                  <p class="text-xs font-bold text-highlighted truncate">
-                    {{ item.title }}
-                  </p>
-                  <p class="text-[11px] text-muted truncate">
-                    {{ item.developer }} • {{ item.released }} ({{ item.id }})
-                  </p>
+                <UFieldGroup class="w-full" size="sm">
+                  <UInput
+                    v-model="vndbQuery"
+                    icon="i-heroicons-magnifying-glass"
+                    placeholder="Search VNDB title..."
+                    size="sm"
+                    class="flex-1"
+                    @keyup.enter="handleSearchVndb"
+                  />
+                  <UButton
+                    label="Search"
+                    color="primary"
+                    variant="subtle"
+                    size="sm"
+                    :loading="isSearchingVndb"
+                    @click="handleSearchVndb"
+                  />
+                </UFieldGroup>
+
+                <div
+                  v-if="vndbResults.length > 0"
+                  class="space-y-1.5 max-h-44 overflow-y-auto pr-1"
+                >
+                  <div
+                    v-for="item in vndbResults"
+                    :key="item.id"
+                    class="flex items-center gap-2.5 p-2 rounded-md bg-default hover:ring-1 hover:ring-primary cursor-pointer"
+                    @click="applyVndbEntry(item)"
+                  >
+                    <img
+                      v-if="item.imageUrl"
+                      :src="item.imageUrl"
+                      :alt="item.title"
+                      class="w-8 h-11 object-cover rounded shrink-0"
+                    />
+                    <div class="min-w-0 flex-1">
+                      <p class="text-xs font-semibold text-highlighted truncate">
+                        {{ item.title }}
+                      </p>
+                      <p class="text-[11px] text-muted truncate">
+                        {{ item.developer }} • {{ item.released }} ({{ item.id }})
+                      </p>
+                    </div>
+                  </div>
                 </div>
               </div>
             </div>
-          </div>
-        </UCard>
 
-        <!-- Metadata Fields -->
-        <div class="space-y-4">
-          <UFormField label="Title" required>
-            <UInput v-model="form.title" size="md" class="w-full" />
-          </UFormField>
-
-          <div class="grid grid-cols-1 lg:grid-cols-2 gap-3">
-            <UFormField label="Original Title">
-              <UInput v-model="form.originalTitle" size="md" class="w-full" />
+            <UFormField label="Title" required>
+              <UInput v-model="form.title" size="md" class="w-full" />
             </UFormField>
 
-            <UFormField label="Developer">
-              <UInput v-model="form.developer" size="md" class="w-full" />
-            </UFormField>
-          </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <UFormField label="Original Title">
+                <UInput v-model="form.originalTitle" size="md" class="w-full" />
+              </UFormField>
 
-          <div class="grid grid-cols-1 lg:grid-cols-2 gap-3">
-            <UFormField label="Status">
-              <USelect v-model="form.status" :items="statuses" size="md" class="w-full" />
-            </UFormField>
-
-            <UFormField :label="`Completion (${form.progress}%)`">
-              <UInput
-                v-model.number="form.progress"
-                type="number"
-                min="0"
-                max="100"
-                size="md"
-                class="w-full"
-              />
-            </UFormField>
-          </div>
-
-          <div class="grid grid-cols-1 lg:grid-cols-2 gap-3">
-            <UFormField label="Release Date">
-              <UInput v-model="form.releaseDate" type="date" size="md" class="w-full" />
-            </UFormField>
-
-            <UFormField label="VNDB ID">
-              <UInput v-model="form.vndbId" placeholder="e.g. v17" size="md" class="w-full" />
-            </UFormField>
-          </div>
-
-          <UFormField label="Cover Image URL">
-            <UInput v-model="form.thumbnail" placeholder="https://..." size="md" class="w-full" />
-          </UFormField>
-
-          <UFormField label="Description / Notes">
-            <UTextarea v-model="form.description" :rows="3" size="md" class="w-full" />
-          </UFormField>
-        </div>
-
-        <USeparator label="Executable & Save Rules" />
-
-        <div class="space-y-4">
-          <UFormField label="Game Executable">
-            <UFieldGroup class="w-full" size="md">
-              <UInput v-model="form.exePath" size="md" class="flex-1" />
-              <UButton
-                label="Folder"
-                icon="i-heroicons-folder-open"
-                color="neutral"
-                variant="subtle"
-                size="md"
-                @click="browseGameFolder"
-              />
-              <UButton
-                label=".exe"
-                icon="i-heroicons-command-line"
-                color="neutral"
-                variant="outline"
-                size="md"
-                @click="browseExecutable"
-              />
-              <UButton
-                label="Detect"
-                icon="i-heroicons-bolt"
-                color="primary"
-                variant="soft"
-                size="md"
-                @click="runEngineAutoDetect"
-              />
-            </UFieldGroup>
-          </UFormField>
-
-          <div class="grid grid-cols-1 lg:grid-cols-2 gap-3">
-            <UFormField label="Engine">
-              <USelect v-model="form.engine" :items="engines" size="md" class="w-full" />
-            </UFormField>
-
-            <UFormField label="Wine / Proton Prefix">
-              <UInput
-                v-model="form.protonPrefix"
-                placeholder="Optional Linux prefix"
-                size="md"
-                class="w-full"
-                @change="refreshPreview"
-              />
-            </UFormField>
-          </div>
-
-          <div class="space-y-2">
-            <label class="text-xs font-medium text-highlighted">Save Path Rules</label>
-
-            <USelect
-              v-model="selectedPresetId"
-              :items="presetSelectItems"
-              placeholder="Apply preset from Save Location Database..."
-              class="w-full"
-              size="md"
-              @update:model-value="applySavePreset"
-            />
-
-            <div
-              v-for="(pattern, idx) in form.savePaths"
-              :key="idx"
-              class="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded bg-elevated/60 border border-default"
-            >
-              <div class="min-w-0 flex-1">
-                <p class="text-xs font-mono font-semibold text-primary truncate">
-                  {{ pattern }}
-                </p>
-                <p v-if="resolvedPreview[idx]" class="text-[10px] font-mono text-muted truncate">
-                  {{ resolvedPreview[idx] }}
-                </p>
-              </div>
-              <UButton
-                icon="i-heroicons-trash"
-                color="error"
-                variant="ghost"
-                size="md"
-                @click="removeSavePath(idx)"
-              />
+              <UFormField label="Developer">
+                <UInput v-model="form.developer" size="md" class="w-full" />
+              </UFormField>
             </div>
 
-            <UFieldGroup class="w-full" size="md">
-              <UInput
-                v-model="newSavePath"
-                placeholder="<game_dir>/*.sav, <win_appdata>/RenPy/..., or <game_dir>/save"
-                size="md"
-                class="flex-1"
-                @keyup.enter="addCustomSavePattern"
-              />
-              <UButton
-                label="Add"
-                color="neutral"
-                variant="subtle"
-                size="md"
-                @click="addCustomSavePattern"
-              />
-              <UButton
-                label="File"
-                icon="i-heroicons-document-plus"
-                color="neutral"
-                variant="outline"
-                size="md"
-                @click="browseSaveFile"
-              />
-              <UButton
-                label="Folder"
-                icon="i-heroicons-folder-plus"
-                color="neutral"
-                variant="outline"
-                size="md"
-                @click="browseSaveFolder"
-              />
-            </UFieldGroup>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <UFormField label="Status">
+                <USelect v-model="form.status" :items="statuses" size="md" class="w-full" />
+              </UFormField>
+
+              <UFormField label="Completion (%)">
+                <UInput
+                  v-model.number="form.progress"
+                  type="number"
+                  min="0"
+                  max="100"
+                  size="md"
+                  class="w-full"
+                />
+              </UFormField>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <UFormField label="Release Date">
+                <UInput v-model="form.releaseDate" type="date" size="md" class="w-full" />
+              </UFormField>
+
+              <UFormField label="VNDB ID">
+                <UInput v-model="form.vndbId" placeholder="e.g. v17" size="md" class="w-full" />
+              </UFormField>
+            </div>
+
+            <UFormField label="Cover Image URL">
+              <UInput v-model="form.thumbnail" placeholder="https://..." size="md" class="w-full" />
+            </UFormField>
+
+            <UFormField label="Description">
+              <UTextarea v-model="form.description" :rows="3" size="md" class="w-full" />
+            </UFormField>
           </div>
-        </div>
-      </div>
+        </template>
+
+        <template #saves>
+          <div class="space-y-4">
+            <UFormField label="Game Executable">
+              <div class="space-y-2">
+                <UInput
+                  v-model="form.exePath"
+                  placeholder="Path to game executable..."
+                  size="md"
+                  class="w-full"
+                />
+                <div class="flex flex-wrap gap-2">
+                  <UButton
+                    label="Folder"
+                    icon="i-heroicons-folder-open"
+                    color="neutral"
+                    variant="subtle"
+                    size="xs"
+                    @click="browseGameFolder"
+                  />
+                  <UButton
+                    label="Browse .exe"
+                    icon="i-heroicons-command-line"
+                    color="neutral"
+                    variant="outline"
+                    size="xs"
+                    @click="browseExecutable"
+                  />
+                  <UButton
+                    label="Auto-Detect"
+                    icon="i-heroicons-bolt"
+                    color="primary"
+                    variant="soft"
+                    size="xs"
+                    @click="runEngineAutoDetect"
+                  />
+                </div>
+              </div>
+            </UFormField>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <UFormField label="Engine">
+                <USelect v-model="form.engine" :items="engines" size="md" class="w-full" />
+              </UFormField>
+
+              <UFormField label="Wine / Proton Prefix">
+                <UInput
+                  v-model="form.protonPrefix"
+                  placeholder="Optional Linux prefix"
+                  size="md"
+                  class="w-full"
+                  @change="refreshPreview"
+                />
+              </UFormField>
+            </div>
+
+            <UFormField
+              label="Launch Locale"
+              :hint="localeStatus && !localeStatus.available && selectedLocale !== 'system' ? 'Set up in Settings' : undefined"
+              description="Simulated locale via Locale Remulator (Windows) or LANG (Linux/macOS)."
+            >
+              <USelect
+                v-model="selectedLocale"
+                :items="localeSelectItems"
+                size="md"
+                class="w-full"
+              />
+            </UFormField>
+
+            <USeparator />
+
+            <div class="space-y-2.5">
+              <div class="flex items-center justify-between gap-2">
+                <label class="text-sm font-medium text-highlighted">Save Path Rules</label>
+                <div class="flex items-center gap-1.5">
+                  <UButton
+                    label="File"
+                    icon="i-heroicons-document-plus"
+                    color="neutral"
+                    variant="outline"
+                    size="xs"
+                    @click="browseSaveFile"
+                  />
+                  <UButton
+                    label="Folder"
+                    icon="i-heroicons-folder-plus"
+                    color="neutral"
+                    variant="outline"
+                    size="xs"
+                    @click="browseSaveFolder"
+                  />
+                </div>
+              </div>
+
+              <USelect
+                v-model="selectedPresetId"
+                :items="presetSelectItems"
+                placeholder="Apply save location preset..."
+                class="w-full"
+                size="sm"
+                @update:model-value="applySavePreset"
+              />
+
+              <div v-if="form.savePaths.length > 0" class="space-y-1.5">
+                <div
+                  v-for="(pattern, idx) in form.savePaths"
+                  :key="idx"
+                  class="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-md bg-elevated/60 border border-default"
+                >
+                  <div class="min-w-0 flex-1">
+                    <p class="text-xs font-mono font-medium text-primary truncate">
+                      {{ pattern }}
+                    </p>
+                    <p v-if="resolvedPreview[idx]" class="text-[11px] font-mono text-muted truncate">
+                      {{ resolvedPreview[idx] }}
+                    </p>
+                  </div>
+                  <UButton
+                    icon="i-heroicons-trash"
+                    color="error"
+                    variant="ghost"
+                    size="xs"
+                    @click="removeSavePath(idx)"
+                  />
+                </div>
+              </div>
+
+              <UFieldGroup class="w-full" size="sm">
+                <UInput
+                  v-model="newSavePath"
+                  placeholder="<game_dir>/save or <win_appdata>/..."
+                  size="sm"
+                  class="flex-1"
+                  @keyup.enter="addCustomSavePattern"
+                />
+                <UButton
+                  label="Add"
+                  color="neutral"
+                  variant="subtle"
+                  size="sm"
+                  @click="addCustomSavePattern"
+                />
+              </UFieldGroup>
+            </div>
+          </div>
+        </template>
+      </UTabs>
     </template>
 
     <template #footer>

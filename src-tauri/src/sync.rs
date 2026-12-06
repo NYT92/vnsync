@@ -935,6 +935,9 @@ pub fn merge_library_catalog(
             if local.save_paths.is_empty() && !canonical_saves.is_empty() {
                 local.save_paths = canonical_saves;
             }
+            if local.launch_locale.is_empty() && !inc.launch_locale.is_empty() {
+                local.launch_locale = inc.launch_locale.clone();
+            }
             local.playtime_seconds = local.playtime_seconds.max(inc.playtime_seconds);
             local.progress = local.progress.max(inc.progress);
             if local.status == "Not Started" && inc.status != "Not Started" {
@@ -966,6 +969,7 @@ pub fn merge_library_catalog(
                 thumbnail: inc.thumbnail.clone(),
                 exe_path: inc_exe,
                 proton_prefix: inc.proton_prefix.clone(),
+                launch_locale: inc.launch_locale.clone(),
                 save_paths: canonical_saves,
                 playtime_seconds: inc.playtime_seconds,
                 last_played_at: inc.last_played_at.clone(),
@@ -1162,6 +1166,7 @@ mod tests {
             thumbnail: String::new(),
             exe_path: saves_a.join("Game.exe").to_string_lossy().to_string(),
             proton_prefix: String::new(),
+            launch_locale: String::new(),
             save_paths: vec!["<game_dir>".to_string()],
             playtime_seconds: 0,
             last_played_at: None,

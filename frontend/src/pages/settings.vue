@@ -1,13 +1,25 @@
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, watch, onMounted } from 'vue'
 import type { TabsItem } from '@nuxt/ui'
+import { useColorMode } from '@vueuse/core'
 import { open } from '@tauri-apps/plugin-dialog'
 import {
   VnSyncApi,
   type AppSettings,
+  type LocaleEmulatorStatus,
   type ServerDevice,
   type StorageProfile
 } from '@/services/vnsyncApi'
+import {
+  DEFAULT_THEME,
+  NEUTRAL_COLORS,
+  PRIMARY_COLORS,
+  THEME_MODES,
+  applyTheme,
+  normalizeTheme,
+  storeValueToThemeMode,
+  type ThemeMode
+} from '@/services/theme'
 
 const toast = useToast()
 
@@ -23,6 +35,11 @@ const tabItems: TabsItem[] = [
     slot: 'automation'
   },
   {
+    label: 'Appearance',
+    icon: 'i-heroicons-swatch',
+    slot: 'appearance'
+  },
+  {
     label: 'Security',
     icon: 'i-heroicons-lock-closed',
     slot: 'security'
@@ -32,7 +49,9 @@ const tabItems: TabsItem[] = [
 const settings = ref<AppSettings>({
   deviceId: '',
   deviceName: 'My-PC',
-  theme: 'system',
+  theme: DEFAULT_THEME.mode,
+  themePrimary: DEFAULT_THEME.primary,
+  themeNeutral: DEFAULT_THEME.neutral,
   language: 'en',
   autoSyncOnLaunch: true,
   autoSyncOnExit: true,
@@ -49,8 +68,102 @@ const settings = ref<AppSettings>({
   launchOnStartup: false,
   startMinimized: true,
   lockIdleMinutes: 5,
-  lockBiometric: false
+  lockBiometric: false,
+  localeEmulatorPath: ''
 })
+
+const colorMode = useColorMode()
+
+watch(colorMode.store, (val) => {
+  const mode = storeValueToThemeMode(val)
+  if (settings.value.theme !== mode) {
+    settings.value.theme = mode
+  }
+})
+
+const activePrimary = computed(() => settings.value.themePrimary || DEFAULT_THEME.primary)
+const activeNeutral = computed(() => settings.value.themeNeutral || DEFAULT_THEME.neutral)
+
+const selectThemeMode = (mode: ThemeMode) => {
+  settings.value.theme = mode
+  applyTheme({
+    mode,
+    primary: settings.value.themePrimary,
+    neutral: settings.value.themeNeutral
+  })
+}
+
+const selectPrimaryColor = (primary: string) => {
+  settings.value.themePrimary = primary
+  applyTheme({
+    mode: settings.value.theme as ThemeMode,
+    primary,
+    neutral: settings.value.themeNeutral
+  })
+}
+
+const selectNeutralColor = (neutral: string) => {
+  settings.value.themeNeutral = neutral
+  applyTheme({
+    mode: settings.value.theme as ThemeMode,
+    primary: settings.value.themePrimary,
+    neutral
+  })
+}
+
+const resetThemeDefaults = () => {
+  settings.value.theme = DEFAULT_THEME.mode
+  settings.value.themePrimary = DEFAULT_THEME.primary
+  settings.value.themeNeutral = DEFAULT_THEME.neutral
+  applyTheme(DEFAULT_THEME)
+}
+
+const localeStatus = ref<LocaleEmulatorStatus | null>(null)
+const isDownloadingLocale = ref(false)
+
+const refreshLocaleStatus = async () => {
+  try {
+    localeStatus.value = await VnSyncApi.getLocaleEmulatorStatus()
+  } catch (err) {
+    console.error('Failed loading locale emulator status:', err)
+  }
+}
+
+const browseLocaleEmulator = async () => {
+  try {
+    const selected = await open({
+      directory: false,
+      multiple: false,
+      title: 'Select LRProc.exe (Locale Remulator) or LEProc.exe (Locale Emulator)',
+      filters: [{ name: 'Locale Emulator', extensions: ['exe'] }]
+    })
+    if (typeof selected === 'string' && selected) {
+      settings.value.localeEmulatorPath = selected
+      await VnSyncApi.saveAppSettings(settings.value)
+      await refreshLocaleStatus()
+    }
+  } catch (err) {
+    errorToast('Could not select emulator', err)
+  }
+}
+
+const handleDownloadLocaleRemulator = async () => {
+  isDownloadingLocale.value = true
+  try {
+    localeStatus.value = await VnSyncApi.downloadLocaleRemulator()
+    settings.value.localeEmulatorPath = ''
+    toast.add({
+      title: 'Locale Remulator Ready',
+      description: 'Downloaded and configured Japanese, Chinese, and Korean presets.',
+      color: 'success',
+      icon: 'i-heroicons-check-circle'
+    })
+  } catch (err) {
+    errorToast('Download failed', err)
+  } finally {
+    isDownloadingLocale.value = false
+  }
+}
 
 const backgroundSyncOptions = [
   { label: 'Off', value: 0 },
@@ -211,7 +324,18 @@ onMounted(async () => {
   try {
     const loadedSettings = await VnSyncApi.getAppSettings()
     if (loadedSettings) {
-      settings.value = loadedSettings
+      const normalized = normalizeTheme({
+        mode: loadedSettings.theme as ThemeMode,
+        primary: loadedSettings.themePrimary,
+        neutral: loadedSettings.themeNeutral
+      })
+      settings.value = {
+        ...loadedSettings,
+        theme: normalized.mode,
+        themePrimary: normalized.primary,
+        themeNeutral: normalized.neutral
+      }
+      applyTheme(normalized)
     }
     const profiles = await VnSyncApi.getStorageProfiles()
     const current = profiles.find(p => p.isActive) || profiles[0]
@@ -219,6 +343,7 @@ onMounted(async () => {
       activeProfile.value = current
     }
     await loadDevices()
+    await refreshLocaleStatus()
   } catch (err) {
     console.error('Failed loading settings:', err)
   }
@@ -301,6 +426,7 @@ const handleSaveAll = async () => {
     activeProfile.value.isActive = true
     await VnSyncApi.saveStorageProfile(activeProfile.value)
     await VnSyncApi.saveAppSettings(settings.value)
+    await refreshLocaleStatus()
     toast.add({
       title: 'Settings Saved',
       description: 'Storage profile and automation rules updated.',
@@ -351,7 +477,7 @@ const handleSaveAll = async () => {
     </template>
 
     <template #body>
-      <div class="max-w-4xl mx-auto">
+      <div class="w-full">
         <UTabs :items="tabItems" class="w-full">
           <!-- Tab 1: Storage Backend -->
           <template #storage>
@@ -723,6 +849,85 @@ const handleSaveAll = async () => {
                   </UFieldGroup>
                 </UFormField>
 
+                <USeparator label="Locale Emulation [BETA]" />
+
+                <UAlert title="Locale Emulation is in BETA stage" description="Locale Emulation is in beta right now, so it might work not work properly on all game and need to be tested more." color="warning"/>
+
+                <div class="space-y-3">
+                  <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div class="flex items-center gap-2">
+                      <span class="text-sm font-medium text-highlighted">Emulator Status</span>
+                      <UBadge
+                        v-if="localeStatus?.toolKind === 'env_only'"
+                        label="Native LANG / LC_ALL (Linux / macOS)"
+                        color="success"
+                        variant="subtle"
+                        size="sm"
+                      />
+                      <UBadge
+                        v-else-if="localeStatus?.available"
+                        :label="
+                          localeStatus.toolKind === 'locale_remulator'
+                            ? localeStatus.managed
+                              ? 'Locale Remulator (Managed)'
+                              : 'Locale Remulator'
+                            : 'Locale Emulator'
+                        "
+                        color="success"
+                        variant="subtle"
+                        size="sm"
+                      />
+                      <UBadge
+                        v-else
+                        label="Not Configured"
+                        color="warning"
+                        variant="subtle"
+                        size="sm"
+                      />
+                    </div>
+                    <UButton
+                      v-if="!localeStatus || localeStatus.platform === 'windows'"
+                      :label="localeStatus?.managed ? 'Re-download Locale Remulator' : 'Download Locale Remulator'"
+                      icon="i-heroicons-arrow-down-tray"
+                      color="primary"
+                      variant="soft"
+                      size="sm"
+                      :loading="isDownloadingLocale"
+                      @click="handleDownloadLocaleRemulator"
+                    />
+                  </div>
+
+                  <p v-if="localeStatus?.executablePath" class="text-xs font-mono text-muted truncate">
+                    Active tool: {{ localeStatus.executablePath }}
+                    <span v-if="localeStatus.profiles.length">
+                      ({{ localeStatus.profiles.length }} profile{{ localeStatus.profiles.length === 1 ? '' : 's' }})
+                    </span>
+                  </p>
+
+                  <UFormField
+                    v-if="!localeStatus || localeStatus.platform === 'windows'"
+                    label="Custom Locale Emulator / Remulator Path"
+                    description="Optional. Leave empty to auto-detect or use the downloaded Locale Remulator (32-bit & 64-bit). Pick LRProc.exe or LEProc.exe."
+                  >
+                    <UFieldGroup class="w-full" size="md">
+                      <UInput
+                        v-model="settings.localeEmulatorPath"
+                        placeholder="Auto-detect (LRProc.exe or LEProc.exe)"
+                        size="md"
+                        class="flex-1"
+                      />
+                      <UButton
+                        label="Browse"
+                        icon="i-heroicons-folder-open"
+                        color="neutral"
+                        variant="subtle"
+                        size="md"
+                        @click="browseLocaleEmulator"
+                      />
+                    </UFieldGroup>
+                  </UFormField>
+                </div>
+
                 <USeparator label="Automatic Sync Rules" />
 
                 <div class="space-y-4">
@@ -818,7 +1023,202 @@ const handleSaveAll = async () => {
             </UCard>
           </template>
 
-          <!-- Tab 3: App Lock -->
+          <!-- Tab 3: Appearance -->
+          <template #appearance>
+            <UCard variant="outline" class="mt-4">
+              <template #header>
+                <div class="flex items-center justify-between gap-3">
+                  <div>
+                    <h2 class="text-sm font-semibold text-highlighted">
+                      Theme & Appearance
+                    </h2>
+                    <p class="text-xs text-muted">
+                      Customize color mode, primary accent color, and surface palette. Changes preview live.
+                    </p>
+                  </div>
+                  <UButton
+                    label="Reset Defaults"
+                    icon="i-heroicons-arrow-uturn-left"
+                    color="neutral"
+                    variant="subtle"
+                    size="sm"
+                    @click="resetThemeDefaults"
+                  />
+                </div>
+              </template>
+
+              <div class="space-y-6">
+                <!-- Color Mode -->
+                <div class="space-y-2.5">
+                  <div>
+                    <h3 class="text-sm font-medium text-highlighted">Color Mode</h3>
+                    <p class="text-xs text-muted">
+                      Choose light, dark, or match your operating system automatically.
+                    </p>
+                  </div>
+                  <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <button
+                      v-for="item in THEME_MODES"
+                      :key="item.id"
+                      type="button"
+                      class="flex items-center gap-3 p-3 rounded-lg border text-left transition-colors cursor-pointer"
+                      :class="
+                        settings.theme === item.id
+                          ? 'border-primary bg-primary/10'
+                          : 'border-default hover:bg-elevated/60'
+                      "
+                      @click="selectThemeMode(item.id)"
+                    >
+                      <div
+                        class="size-9 rounded-md flex items-center justify-center shrink-0"
+                        :class="
+                          settings.theme === item.id
+                            ? 'bg-primary text-inverted'
+                            : 'bg-elevated text-muted'
+                        "
+                      >
+                        <UIcon :name="item.icon" class="size-5" />
+                      </div>
+                      <div class="min-w-0">
+                        <p class="text-sm font-medium text-highlighted">{{ item.label }}</p>
+                        <p class="text-xs text-muted truncate">{{ item.description }}</p>
+                      </div>
+                    </button>
+                  </div>
+                </div>
+
+                <USeparator />
+
+                <!-- Primary Accent Color -->
+                <div class="space-y-2.5">
+                  <div class="flex items-center justify-between">
+                    <div>
+                      <h3 class="text-sm font-medium text-highlighted">Primary Accent Color</h3>
+                      <p class="text-xs text-muted">
+                        Applied to buttons, active navigation, badges, and focus highlights.
+                      </p>
+                    </div>
+                    <UBadge
+                      :label="activePrimary"
+                      color="primary"
+                      variant="subtle"
+                      size="sm"
+                      class="capitalize"
+                    />
+                  </div>
+                  <div class="grid grid-cols-3 sm:grid-cols-5 lg:grid-cols-6 gap-2">
+                    <button
+                      v-for="color in PRIMARY_COLORS"
+                      :key="color.id"
+                      type="button"
+                      class="flex items-center gap-2 px-2.5 py-2 rounded-md border text-left transition-colors cursor-pointer"
+                      :class="
+                        activePrimary === color.id
+                          ? 'border-primary bg-primary/10 ring-1 ring-primary/40'
+                          : 'border-default hover:bg-elevated/60'
+                      "
+                      @click="selectPrimaryColor(color.id)"
+                    >
+                      <span
+                        class="size-3.5 rounded-full shrink-0 ring-1 ring-black/10 dark:ring-white/15"
+                        :style="{ backgroundColor: color.swatch }"
+                      />
+                      <span class="text-xs font-medium text-highlighted truncate">
+                        {{ color.label }}
+                      </span>
+                    </button>
+                  </div>
+                </div>
+
+                <USeparator />
+
+                <!-- Neutral Surface Palette -->
+                <div class="space-y-2.5">
+                  <div class="flex items-center justify-between">
+                    <div>
+                      <h3 class="text-sm font-medium text-highlighted">Neutral Surface Palette</h3>
+                      <p class="text-xs text-muted">
+                        Adjusts the tint of backgrounds, borders, cards, and text.
+                      </p>
+                    </div>
+                    <UBadge
+                      :label="activeNeutral"
+                      color="neutral"
+                      variant="subtle"
+                      size="sm"
+                      class="capitalize"
+                    />
+                  </div>
+                  <div class="grid grid-cols-2 sm:grid-cols-5 gap-2">
+                    <button
+                      v-for="neutral in NEUTRAL_COLORS"
+                      :key="neutral.id"
+                      type="button"
+                      class="flex items-center gap-2 px-3 py-2 rounded-md border text-left transition-colors cursor-pointer"
+                      :class="
+                        activeNeutral === neutral.id
+                          ? 'border-primary bg-primary/10 ring-1 ring-primary/40'
+                          : 'border-default hover:bg-elevated/60'
+                      "
+                      @click="selectNeutralColor(neutral.id)"
+                    >
+                      <span
+                        class="size-3.5 rounded-full shrink-0 ring-1 ring-black/10 dark:ring-white/15"
+                        :style="{ backgroundColor: neutral.swatch }"
+                      />
+                      <span class="text-xs font-medium text-highlighted truncate">
+                        {{ neutral.label }}
+                      </span>
+                    </button>
+                  </div>
+                </div>
+
+                <USeparator />
+
+                <!-- Live Preview -->
+                <div class="space-y-2.5">
+                  <h3 class="text-sm font-medium text-highlighted">Preview</h3>
+                  <div class="rounded-lg border border-default bg-elevated/40 p-4 flex flex-wrap items-center justify-between gap-4">
+                    <div class="flex items-center gap-3 min-w-0">
+                      <div class="size-10 rounded-lg bg-primary/15 text-primary flex items-center justify-center shrink-0">
+                        <UIcon name="i-heroicons-sparkles" class="size-5" />
+                      </div>
+                      <div class="min-w-0">
+                        <p class="text-sm font-semibold text-highlighted">
+                          Visual Novel Library
+                        </p>
+                        <p class="text-xs text-muted">
+                          Synced · 12 saves · Last backup 2m ago
+                        </p>
+                      </div>
+                    </div>
+                    <div class="flex items-center gap-2">
+                      <UBadge label="Up to date" color="primary" variant="subtle" size="sm" />
+                      <UButton label="Sync Now" icon="i-heroicons-arrow-path" color="primary" size="sm" />
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <template #footer>
+                <div class="flex items-center justify-between gap-3">
+                  <span class="text-xs text-muted">
+                    Save preferences to keep this theme across restarts.
+                  </span>
+                  <UButton
+                    label="Save Preferences"
+                    icon="i-heroicons-check"
+                    color="primary"
+                    size="md"
+                    :loading="isSaving"
+                    @click="handleSaveAll"
+                  />
+                </div>
+              </template>
+            </UCard>
+          </template>
+
+          <!-- Tab 4: App Lock -->
           <template #security>
             <UCard variant="outline" class="mt-4">
               <template #header>

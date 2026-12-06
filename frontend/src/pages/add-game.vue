@@ -4,9 +4,11 @@ import { useRouter } from 'vue-router'
 import { open } from '@tauri-apps/plugin-dialog'
 import {
   VnSyncApi,
+  buildLocaleSelectItems,
   type VndbResult,
   type Game,
-  type SaveLocationEntry
+  type SaveLocationEntry,
+  type LocaleEmulatorStatus
 } from '@/services/vnsyncApi'
 
 const router = useRouter()
@@ -33,6 +35,7 @@ const form = ref<Game>({
   thumbnail: '',
   exePath: '',
   protonPrefix: '',
+  launchLocale: '',
   savePaths: ['<game_dir>/save'],
   playtimeSeconds: 0,
   lastPlayedAt: null,
@@ -47,6 +50,18 @@ const isSubmitting = ref(false)
 const savePresets = ref<SaveLocationEntry[]>([])
 const saveDbSource = ref<'default' | 'custom'>('default')
 const selectedPresetId = ref<string>('')
+const localeStatus = ref<LocaleEmulatorStatus | null>(null)
+
+const localeSelectItems = computed(() =>
+  buildLocaleSelectItems(localeStatus.value?.profiles)
+)
+
+const selectedLocale = computed({
+  get: () => form.value.launchLocale?.trim() || 'system',
+  set: (val: string) => {
+    form.value.launchLocale = val === 'system' ? '' : val
+  }
+})
 
 const engines = [
   'Ren\'Py',
@@ -83,7 +98,10 @@ const loadPresetDatabase = async () => {
   }
 }
 
-onMounted(loadPresetDatabase)
+onMounted(async () => {
+  await loadPresetDatabase()
+  localeStatus.value = await VnSyncApi.getLocaleEmulatorStatus().catch(() => null)
+})
 
 const applySavePreset = async (presetId: string) => {
   const preset = savePresets.value.find(p => p.id === presetId)
@@ -553,6 +571,17 @@ const handleSubmit = async () => {
                 />
               </UFormField>
             </div>
+
+            <UFormField
+              label="Launch Locale"
+              description="Simulate Japanese or another locale for this game without changing your OS system locale."
+            >
+              <USelect
+                v-model="selectedLocale"
+                :items="localeSelectItems"
+                class="w-full"
+              />
+            </UFormField>
 
             <USeparator />
 

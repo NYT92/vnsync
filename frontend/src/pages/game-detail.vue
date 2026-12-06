@@ -8,6 +8,7 @@ import {
   VnSyncApi,
   formatPlaytime,
   formatBytes,
+  formatLaunchLocale,
   type Game,
   type SnapshotRecord,
   type SyncOutcome,
@@ -466,6 +467,14 @@ const getSnapshotContextMenu = (snap: SnapshotRecord): ContextMenuItem[][] => [
                   variant="subtle"
                   size="md"
                 />
+                <UBadge
+                  v-if="game.launchLocale"
+                  :label="formatLaunchLocale(game.launchLocale)"
+                  icon="i-heroicons-language"
+                  color="info"
+                  variant="subtle"
+                  size="md"
+                />
               </div>
 
               <div>
@@ -875,6 +884,10 @@ const getSnapshotContextMenu = (snap: SnapshotRecord): ContextMenuItem[][] => [
                   <template v-if="game.protonPrefix">
                     <div class="font-semibold text-highlighted pt-2">Wine / Proton Prefix</div>
                     <div class="font-mono text-muted">{{ game.protonPrefix }}</div>
+                  </template>
+                  <template v-if="game.launchLocale">
+                    <div class="font-semibold text-highlighted pt-2">Launch Locale</div>
+                    <div class="font-mono text-muted">{{ formatLaunchLocale(game.launchLocale) }}</div>
                   </template>
                 </div>
               </div>

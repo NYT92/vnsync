@@ -44,6 +44,8 @@ pub struct Game {
     pub thumbnail: String,
     pub exe_path: String,
     pub proton_prefix: String,
+    #[serde(default)]
+    pub launch_locale: String,
     pub save_paths: Vec<String>,
     pub playtime_seconds: i64,
     pub last_played_at: Option<String>,
@@ -95,6 +97,10 @@ pub struct AppSettings {
     pub device_id: String,
     pub device_name: String,
     pub theme: String,
+    #[serde(default = "default_theme_primary")]
+    pub theme_primary: String,
+    #[serde(default = "default_theme_neutral")]
+    pub theme_neutral: String,
     pub language: String,
     pub auto_sync_on_launch: bool,
     pub auto_sync_on_exit: bool,
@@ -125,10 +131,22 @@ pub struct AppSettings {
     pub lock_idle_minutes: u32,
     #[serde(default)]
     pub lock_biometric: bool,
+    /// Optional path to LRProc.exe (Locale Remulator) or LEProc.exe (Locale Emulator) on Windows.
+    /// Empty means auto-detect (including the managed Locale Remulator copy in app data).
+    #[serde(default)]
+    pub locale_emulator_path: String,
 }
 
 fn default_lock_idle() -> u32 {
     5
+}
+
+fn default_theme_primary() -> String {
+    "indigo".to_string()
+}
+
+fn default_theme_neutral() -> String {
+    "stone".to_string()
 }
 
 impl Default for AppSettings {
@@ -140,6 +158,8 @@ impl Default for AppSettings {
             device_id: uuid::Uuid::new_v4().to_string(),
             device_name: hostname,
             theme: "system".to_string(),
+            theme_primary: default_theme_primary(),
+            theme_neutral: default_theme_neutral(),
             language: "en".to_string(),
             auto_sync_on_launch: true,
             auto_sync_on_exit: true,
@@ -157,6 +177,7 @@ impl Default for AppSettings {
             start_minimized: true,
             lock_idle_minutes: default_lock_idle(),
             lock_biometric: false,
+            locale_emulator_path: String::new(),
         }
     }
 }
@@ -208,6 +229,7 @@ impl Database {
                 thumbnail TEXT NOT NULL DEFAULT '',
                 exe_path TEXT NOT NULL DEFAULT '',
                 proton_prefix TEXT NOT NULL DEFAULT '',
+                launch_locale TEXT NOT NULL DEFAULT '',
                 save_paths_json TEXT NOT NULL DEFAULT '[]',
                 playtime_seconds INTEGER NOT NULL DEFAULT 0,
                 last_played_at TEXT,
@@ -250,6 +272,11 @@ impl Database {
             );
             ",
         )?;
+        // Safe migration for existing databases created before launch_locale existed.
+        let _ = conn.execute(
+            "ALTER TABLE games ADD COLUMN launch_locale TEXT NOT NULL DEFAULT ''",
+            [],
+        );
         Ok(())
     }
 
@@ -258,13 +285,13 @@ impl Database {
         let mut stmt = conn.prepare(
             "SELECT id, title, original_title, vndb_id, engine, developer, publisher,
                     release_date, genre, rating, description, status, progress, thumbnail,
-                    exe_path, proton_prefix, save_paths_json, playtime_seconds,
+                    exe_path, proton_prefix, launch_locale, save_paths_json, playtime_seconds,
                     last_played_at, head_snapshot_id, sync_status
              FROM games
              ORDER BY COALESCE(last_played_at, '') DESC, title ASC",
         )?;
         let rows = stmt.query_map([], |row| {
-            let save_paths_json: String = row.get(16)?;
+            let save_paths_json: String = row.get(17)?;
             let save_paths: Vec<String> =
                 serde_json::from_str(&save_paths_json).unwrap_or_default();
             let exe_path: String = row.get(14)?;
@@ -286,11 +313,12 @@ impl Database {
                 thumbnail: row.get(13)?,
                 exe_path,
                 proton_prefix: row.get(15)?,
+                launch_locale: row.get(16)?,
                 save_paths,
-                playtime_seconds: row.get(17)?,
-                last_played_at: row.get(18)?,
-                head_snapshot_id: row.get(19)?,
-                sync_status: row.get(20)?,
+                playtime_seconds: row.get(18)?,
+                last_played_at: row.get(19)?,
+                head_snapshot_id: row.get(20)?,
+                sync_status: row.get(21)?,
                 exe_exists,
             })
         })?;
@@ -310,9 +338,9 @@ impl Database {
             "INSERT INTO games (
                 id, title, original_title, vndb_id, engine, developer, publisher,
                 release_date, genre, rating, description, status, progress, thumbnail,
-                exe_path, proton_prefix, save_paths_json, playtime_seconds,
+                exe_path, proton_prefix, launch_locale, save_paths_json, playtime_seconds,
                 last_played_at, head_snapshot_id, sync_status
-            ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21)
+            ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22)
             ON CONFLICT(id) DO UPDATE SET
                 title = excluded.title,
                 original_title = excluded.original_title,
@@ -329,6 +357,7 @@ impl Database {
                 thumbnail = excluded.thumbnail,
                 exe_path = excluded.exe_path,
                 proton_prefix = excluded.proton_prefix,
+                launch_locale = excluded.launch_locale,
                 save_paths_json = excluded.save_paths_json,
                 playtime_seconds = excluded.playtime_seconds,
                 last_played_at = excluded.last_played_at,
@@ -351,6 +380,7 @@ impl Database {
                 game.thumbnail,
                 game.exe_path,
                 game.proton_prefix,
+                game.launch_locale,
                 save_paths_json,
                 game.playtime_seconds,
                 game.last_played_at,
@@ -654,6 +684,25 @@ mod tests {
         assert!(!loaded.close_to_tray);
         assert!(loaded.minimize_to_tray);
         assert!(!loaded.ask_on_close);
+    }
+
+    #[test]
+    fn settings_theme_defaults_and_persistence() {
+        let db = Database::open_in_memory().unwrap();
+        let mut s = db.get_settings().unwrap();
+        assert_eq!(s.theme, "system");
+        assert_eq!(s.theme_primary, "indigo");
+        assert_eq!(s.theme_neutral, "stone");
+
+        s.theme = "dark".into();
+        s.theme_primary = "rose".into();
+        s.theme_neutral = "slate".into();
+        db.save_settings(&s).unwrap();
+
+        let loaded = db.get_settings().unwrap();
+        assert_eq!(loaded.theme, "dark");
+        assert_eq!(loaded.theme_primary, "rose");
+        assert_eq!(loaded.theme_neutral, "slate");
     }
 
     /// Touches the real OS keychain: `cargo test -- --ignored secret_lives_in_keychain`

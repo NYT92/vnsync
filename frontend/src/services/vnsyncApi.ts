@@ -17,6 +17,7 @@ export interface Game {
   thumbnail: string
   exePath: string
   protonPrefix: string
+  launchLocale?: string
   savePaths: string[]
   playtimeSeconds: number
   lastPlayedAt: string | null
@@ -57,6 +58,8 @@ export interface AppSettings {
   deviceId: string
   deviceName: string
   theme: string
+  themePrimary?: string
+  themeNeutral?: string
   language: string
   autoSyncOnLaunch: boolean
   autoSyncOnExit: boolean
@@ -74,6 +77,22 @@ export interface AppSettings {
   startMinimized: boolean
   lockIdleMinutes: number
   lockBiometric: boolean
+  localeEmulatorPath?: string
+}
+
+export interface LocaleProfileInfo {
+  name: string
+  guid: string
+  location: string
+}
+
+export interface LocaleEmulatorStatus {
+  available: boolean
+  toolKind: 'locale_remulator' | 'locale_emulator' | 'env_only' | 'none'
+  executablePath: string
+  managed: boolean
+  platform: 'windows' | 'linux' | 'macos'
+  profiles: LocaleProfileInfo[]
 }
 
 export interface LockStatus {
@@ -334,6 +353,24 @@ export const VnSyncApi = {
     return invoke<AppSettings>('save_app_settings', { settings })
   },
 
+  async getLocaleEmulatorStatus(): Promise<LocaleEmulatorStatus> {
+    if (!isTauri()) {
+      return {
+        available: false,
+        toolKind: 'none',
+        executablePath: '',
+        managed: false,
+        platform: 'windows',
+        profiles: []
+      }
+    }
+    return invoke<LocaleEmulatorStatus>('get_locale_emulator_status')
+  },
+
+  async downloadLocaleRemulator(): Promise<LocaleEmulatorStatus> {
+    return invoke<LocaleEmulatorStatus>('download_locale_remulator')
+  },
+
   async getRunningGames(): Promise<string[]> {
     if (!isTauri()) return []
     return invoke<string[]>('get_running_games')
@@ -414,4 +451,33 @@ export function formatBytes(bytes: number): string {
   const sizes = ['B', 'KB', 'MB', 'GB']
   const i = Math.floor(Math.log(bytes) / Math.log(k))
   return `${ parseFloat((bytes / Math.pow(k, i)).toFixed(1)) } ${ sizes[i] }`
+}
+
+export const BUILTIN_LAUNCH_LOCALES = [
+  { label: 'System Default', value: 'system' },
+  { label: 'Japanese (ja-JP / Shift-JIS)', value: 'ja-JP' },
+  { label: 'Chinese Simplified (zh-CN / GBK)', value: 'zh-CN' },
+  { label: 'Chinese Traditional (zh-TW / Big5)', value: 'zh-TW' },
+  { label: 'Korean (ko-KR / CP949)', value: 'ko-KR' }
+] as const
+
+export function buildLocaleSelectItems(profiles: LocaleProfileInfo[] = []) {
+  const builtin: Array<{ label: string; value: string }> = BUILTIN_LAUNCH_LOCALES.map(item => ({
+    label: item.label,
+    value: item.value
+  }))
+  const custom = profiles.map(p => ({
+    label: `Profile: ${p.name}${p.location ? ` (${p.location})` : ''}`,
+    value: `profile:${p.guid}`
+  }))
+  return [...builtin, ...custom]
+}
+
+export function formatLaunchLocale(locale?: string): string {
+  const val = (locale || '').trim()
+  if (!val) return ''
+  const preset = BUILTIN_LAUNCH_LOCALES.find(item => item.value === val)
+  if (preset) return preset.label
+  if (val.startsWith('profile:')) return `Custom Profile (${val.slice(8, 16)}...)`
+  return val
 }

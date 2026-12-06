@@ -1,4 +1,5 @@
 pub mod db;
+pub mod locale;
 pub mod lock;
 pub mod metadata;
 pub mod resolver;
@@ -6,6 +7,11 @@ pub mod snapshot;
 pub mod sync;
 
 use db::{AppSettings, Database, Game, SnapshotRecord, StorageProfile};
+use locale::{
+    download_locale_remulator as install_locale_remulator,
+    get_locale_emulator_status as detect_locale_emulator, prepare_launch, run_launch_plan,
+    LocaleEmulatorStatus,
+};
 use lock::LockState;
 use metadata::{search_vndb, VndbResult};
 use resolver::{
@@ -17,7 +23,6 @@ use serde::Serialize;
 use snapshot::create_snapshot;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use sync::{
@@ -751,6 +756,31 @@ fn spawn_background_sync(app: AppHandle) {
 }
 
 #[tauri::command]
+fn get_locale_emulator_status(state: State<'_, AppState>) -> Result<LocaleEmulatorStatus, String> {
+    let configured = state
+        .db
+        .get_settings()
+        .map(|s| s.locale_emulator_path)
+        .unwrap_or_default();
+    Ok(detect_locale_emulator(&configured, &state.app_data_dir))
+}
+
+#[tauri::command]
+async fn download_locale_remulator(
+    state: State<'_, AppState>,
+) -> Result<LocaleEmulatorStatus, String> {
+    let status = install_locale_remulator(&state.app_data_dir).await?;
+    // Clear any stale custom path so the freshly downloaded managed copy is used.
+    if let Ok(mut settings) = state.db.get_settings() {
+        if !settings.locale_emulator_path.trim().is_empty() {
+            settings.locale_emulator_path.clear();
+            let _ = state.db.save_settings(&settings);
+        }
+    }
+    Ok(status)
+}
+
+#[tauri::command]
 fn get_running_games(state: State<'_, AppState>) -> Vec<String> {
     state
         .running_games
@@ -811,6 +841,23 @@ async fn launch_game(
         }
     };
 
+    // Prepare locale launch plan before spawning so missing emulator errors surface immediately.
+    let launch_plan = match prepare_launch(
+        &game.launch_locale,
+        &settings.locale_emulator_path,
+        &state.app_data_dir,
+        &exe,
+    ) {
+        Ok(plan) => plan,
+        Err(e) => {
+            if let Ok(mut running) = state.running_games.lock() {
+                running.remove(&game_id);
+            }
+            let _ = app.emit("game:exited", &game_id);
+            return Err(e);
+        }
+    };
+
     // Optional pre-launch sync
     if settings.auto_sync_on_launch {
         if let Ok(Some(_)) = state.db.get_active_storage_profile() {
@@ -831,7 +878,7 @@ async fn launch_game(
     tokio::task::spawn_blocking(move || {
         let start = Instant::now();
 
-        let status = Command::new(&exe).current_dir(&work_dir).status();
+        let status = run_launch_plan(&launch_plan, &exe, &work_dir);
 
         let elapsed_secs = start.elapsed().as_secs() as i64;
         if let Ok(Some(mut g)) = db.get_game(&game_id_clone) {
@@ -862,7 +909,12 @@ async fn launch_game(
         status
     });
 
-    Ok(format!("Launched {}", game.title))
+    let msg = if game.launch_locale.trim().is_empty() {
+        format!("Launched {}", game.title)
+    } else {
+        format!("Launched {} ({})", game.title, game.launch_locale)
+    };
+    Ok(msg)
 }
 
 fn show_main_window(app: &AppHandle) {
@@ -1051,6 +1103,8 @@ pub fn run() {
             test_storage_profile,
             get_app_settings,
             save_app_settings,
+            get_locale_emulator_status,
+            download_locale_remulator,
             get_running_games,
             launch_game,
             hide_to_tray,

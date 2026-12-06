@@ -43,12 +43,87 @@ const features = [
 ]
 
 const technologies = [
-  { name: 'Tauri v2', version: '2.2', url: 'https://v2.tauri.app/' },
-  { name: 'Rust', version: '2021 Edition', url: 'https://www.rust-lang.org/' },
-  { name: 'Apache OpenDAL', version: '0.51', url: 'https://opendal.apache.org/' },
-  { name: 'Vue 3', version: '3.5.22', url: 'https://vuejs.org/' },
-  { name: 'Nuxt UI', version: '4.0.1', url: 'https://ui.nuxt.com/' },
-  { name: 'Tailwind CSS', version: '4.1.14', url: 'https://tailwindcss.com/' }
+  {
+    name: 'Tauri v2',
+    version: '2.2',
+    role: 'Cross-platform desktop runtime & native bridge',
+    url: 'https://v2.tauri.app/'
+  },
+  {
+    name: 'Rust',
+    version: '2021',
+    role: 'Native backend, vault engine & sync logic',
+    url: 'https://www.rust-lang.org/'
+  },
+  {
+    name: 'Apache OpenDAL',
+    version: '0.51',
+    role: 'Unified S3, WebDAV & local storage layer',
+    url: 'https://opendal.apache.org/'
+  },
+  {
+    name: 'Vue 3',
+    version: '3.5',
+    role: 'Reactive desktop user interface',
+    url: 'https://vuejs.org/'
+  },
+  {
+    name: 'Nuxt UI',
+    version: '4.0',
+    role: 'UI component system',
+    url: 'https://ui.nuxt.com/'
+  },
+  {
+    name: 'Tailwind CSS',
+    version: '4.1',
+    role: 'Utility-first styling',
+    url: 'https://tailwindcss.com/'
+  },
+  {
+    name: 'SQLite (rusqlite)',
+    version: '0.32',
+    role: 'Local library & snapshot metadata database',
+    url: 'https://www.sqlite.org/'
+  },
+  {
+    name: 'BLAKE3 & Zstandard',
+    version: '1.5 / 0.13',
+    role: 'Content hashing & save archive compression',
+    url: 'https://github.com/BLAKE3-team/BLAKE3'
+  },
+  {
+    name: 'keyring-rs',
+    version: '3.x',
+    role: 'OS keychain & credential storage',
+    url: 'https://github.com/open-source-cooperative/keyring-rs'
+  }
+]
+
+const credits = [
+  {
+    name: 'VNDB (Visual Novel Database)',
+    author: 'VNDB.org',
+    description: 'Visual novel metadata, cover art, developers, and release data powered by VNDB API v2.',
+    url: 'https://vndb.org/'
+  },
+  {
+    name: 'Locale Remulator',
+    author: 'InWILL',
+    description: 'Per-game Windows locale emulation (32-bit & 64-bit), optionally downloaded and managed by VNSync.',
+    url: 'https://github.com/InWILL/Locale_Remulator'
+  },
+  {
+    name: 'Locale Emulator',
+    author: 'xupefei',
+    description: 'Supported optional locale emulation tool for running non-Unicode Windows games.',
+    url: 'https://github.com/xupefei/Locale-Emulator'
+  },
+  {
+    name: 'Heroicons & Tabler Icons',
+    author: 'Tailwind Labs / Tabler',
+    description: 'Open-source SVG icon sets used throughout the VNSync interface.',
+    url: 'https://heroicons.com/'
+  }
 ]
 
 const currentVersion = ref('0.0.0')
@@ -100,11 +175,12 @@ const checkForUpdates = async () => {
 
 const appInfo = {
   name: 'VNSync',
-  version: currentVersion.value,
   description: 'Cross-Platform Visual Novel & RPG Save Sync Manager',
   developer: 'NYT92',
+  developerUrl: 'https://github.com/nyt92',
   website: 'https://github.com/nyt92/vnsync',
-  license: 'GPL-3.0'
+  license: 'GPL-3.0',
+  licenseUrl: 'https://github.com/nyt92/vnsync/blob/main/LICENSE'
 }
 
 </script>
@@ -153,7 +229,20 @@ const appInfo = {
                 {{ appInfo.description }}
               </p>
               <p class="text-xs text-muted">
-                Created by <strong class="text-highlighted">{{ appInfo.developer }}</strong>
+                Created by
+                <a
+                  :href="appInfo.developerUrl"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="font-semibold text-highlighted hover:text-primary underline-offset-2 hover:underline"
+                >{{ appInfo.developer }}</a>
+                · Licensed under
+                <a
+                  :href="appInfo.licenseUrl"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="font-medium text-highlighted hover:text-primary underline-offset-2 hover:underline"
+                >{{ appInfo.license }}</a>
               </p>
             </div>
           </div>
@@ -248,6 +337,80 @@ const appInfo = {
             <p v-if="lastChecked" class="text-xs text-muted">
               Last checked {{ lastChecked.toLocaleString() }}
             </p>
+          </div>
+        </UCard>
+
+        <UCard variant="outline">
+          <template #header>
+            <div>
+              <h2 class="text-sm font-semibold text-highlighted">
+                Technologies Used
+              </h2>
+              <p class="text-xs text-muted">
+                Open-source frameworks and libraries powering VNSync.
+              </p>
+            </div>
+          </template>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            <a
+              v-for="tech in technologies"
+              :key="tech.name"
+              :href="tech.url"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="group block rounded-lg border border-default bg-elevated/40 p-3 transition-colors hover:border-primary/50 hover:bg-elevated/80"
+            >
+              <div class="flex items-center justify-between gap-2">
+                <span class="font-medium text-xs text-highlighted group-hover:text-primary transition-colors">
+                  {{ tech.name }}
+                </span>
+                <UBadge :label="tech.version" color="neutral" variant="outline" size="xs" />
+              </div>
+              <p class="text-[11px] text-muted mt-1">
+                {{ tech.role }}
+              </p>
+            </a>
+          </div>
+        </UCard>
+
+        <UCard variant="outline">
+          <template #header>
+            <div>
+              <h2 class="text-sm font-semibold text-highlighted">
+                Credits &amp; Acknowledgments
+              </h2>
+              <p class="text-xs text-muted">
+                Third-party projects, APIs, and tools integrated with VNSync.
+              </p>
+            </div>
+          </template>
+
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-3">
+            <a
+              v-for="credit in credits"
+              :key="credit.name"
+              :href="credit.url"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="group block rounded-lg border border-default bg-elevated/40 p-3 transition-colors hover:border-primary/50 hover:bg-elevated/80"
+            >
+              <div class="flex items-center justify-between gap-2">
+                <span class="font-semibold text-xs text-highlighted group-hover:text-primary transition-colors">
+                  {{ credit.name }}
+                </span>
+                <div class="flex items-center gap-1.5 shrink-0">
+                  <span class="text-[11px] text-muted">{{ credit.author }}</span>
+                  <UIcon
+                    name="i-heroicons-arrow-top-right-on-square"
+                    class="size-3.5 text-muted group-hover:text-primary transition-colors"
+                  />
+                </div>
+              </div>
+              <p class="text-xs text-muted mt-1">
+                {{ credit.description }}
+              </p>
+            </a>
           </div>
         </UCard>
       </div>
