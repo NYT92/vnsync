@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>VNSync Docs — User Guide &amp; Self-Hosted Server</title>
-  <meta name="description" content="Full user guide for VNSync: adding games, save path rules, syncing, conflicts, storage backends, and the self-hosted VNSync server.">
+  <meta name="description" content="Full user guide for VNSync: adding games, save path rules, locale emulation, syncing, save storage, app lock, storage backends, and the self-hosted VNSync server.">
   <style>
     :root {
       color-scheme: light dark;
@@ -175,6 +175,8 @@
         </li>
         <li><a href="#library">Game library</a></li>
         <li><a href="#game-detail">Game page &amp; snapshots</a></li>
+        <li><a href="#storage">Save storage</a></li>
+        <li><a href="#locale">Locale emulation</a></li>
         <li><a href="#sync">Syncing &amp; conflicts</a></li>
         <li><a href="#backends">Storage backends</a></li>
         <li><a href="#server">Self-hosted server</a>
@@ -185,6 +187,7 @@
             <li><a href="#server-api">HTTP API</a></li>
           </ol>
         </li>
+        <li><a href="#security">App lock &amp; security</a></li>
         <li><a href="#settings">Settings reference</a></li>
         <li><a href="#moving">New PC &amp; Steam Deck</a></li>
         <li><a href="#updates">Updates</a></li>
@@ -236,6 +239,7 @@
               <li>Or type a rule and click <span class="ui">Add Rule</span>. <span class="ui">Pick File</span> / <span class="ui">Pick Folder</span> converts a real path into a portable rule for you.</li>
             </ul>
           </li>
+          <li><strong>Locale Emulation (optional).</strong> Choose a per-game locale (such as Japanese, Simplified/Traditional Chinese, or Korean) if the game needs a non-system locale to launch. See <a href="#locale">Locale emulation</a>.</li>
           <li>Check the metadata fields (title, developer, <span class="ui">Play Status</span>, cover URL, notes) and click <span class="ui">Save to Library</span>.</li>
         </ol>
 
@@ -299,6 +303,26 @@
         <div class="notice">With <span class="ui">Pre-Restore Safety Vault Backup</span> on (default), VNSync takes a local snapshot before any restore or pull overwrites your files. You can undo a bad restore from the snapshot list.</div>
       </section>
 
+      <section id="storage">
+        <h2>Save storage</h2>
+        <p>Open <span class="ui">Save Storage</span> from the sidebar to monitor and manage disk and cloud usage across your library.</p>
+        <ul>
+          <li>View total local vault size, local snapshot counts, and cloud save usage per game.</li>
+          <li><strong>Pin snapshots:</strong> pin important route checkpoints on a game's page so cleanup never deletes them.</li>
+          <li><strong>Clean Up Local Snapshots:</strong> prune older local snapshots for one game or all games while keeping the newest <code>Max Local Vault Snapshots</code>, pinned snapshots, and the current <code>HEAD</code>. Cloud saves are not affected.</li>
+          <li><strong>Delete Cloud Saves:</strong> remove a game's stored remote saves from the active backend directly from the menu.</li>
+        </ul>
+      </section>
+
+      <section id="locale">
+        <h2>Locale emulation</h2>
+        <p>Many Japanese, Chinese, and Korean visual novels require a matching system locale to avoid garbled text or crashes. VNSync lets you set a locale per game in <span class="ui">Add Game</span> or <span class="ui">Edit Game</span>.</p>
+        <ul>
+          <li><strong>Windows:</strong> Open <span class="ui">Settings → Device &amp; Auto-Sync → Locale Emulation</span> and click <span class="ui">Download Locale Remulator</span>. VNSync automatically downloads <a href="https://github.com/InWILL/Locale_Remulator" target="_blank" rel="noopener">Locale Remulator</a> (32-bit &amp; 64-bit) and configures Japanese (<code>ja-JP</code>), Simplified Chinese (<code>zh-CN</code>), Traditional Chinese (<code>zh-TW</code>), and Korean (<code>ko-KR</code>) presets. You can also browse to an existing <code>LRProc.exe</code> (Locale Remulator) or <code>LEProc.exe</code> (<a href="https://github.com/xupefei/Locale-Emulator" target="_blank" rel="noopener">Locale Emulator</a>) installation.</li>
+          <li><strong>Linux &amp; macOS:</strong> No extra tool is needed. VNSync sets <code>LANG</code> and <code>LC_ALL</code> automatically when launching the game.</li>
+        </ul>
+      </section>
+
       <section id="sync">
         <h2>Syncing &amp; conflicts</h2>
         <p>When you sync, VNSync compares the local head with the remote head:</p>
@@ -349,8 +373,8 @@
               </tr>
               <tr>
                 <td>VNSync Server</td>
-                <td>Server URL, Token</td>
-                <td>Your own server. See <a href="#server">Self-hosted server</a>.</td>
+                <td>Server URL, Server Password (Sign In)</td>
+                <td>Your own server with per-device tokens and device management. See <a href="#server">Self-hosted server</a>.</td>
               </tr>
             </tbody>
           </table>
@@ -365,7 +389,7 @@
           <li>stores saves as files in one data folder, or in an S3 bucket,</li>
           <li>rejects a push when another device already moved the save forward,</li>
           <li>keeps the last <code>KEEP_SNAPSHOTS</code> snapshots per game and deletes older archives,</li>
-          <li>protects every request with one shared token.</li>
+          <li>supports per-device sign-in tokens with a list of signed-in devices you can revoke anytime.</li>
         </ul>
 
         <h3 id="server-install">Install &amp; run</h3>
@@ -388,7 +412,8 @@ docker compose up -d</code></pre>
           <li>Open <span class="ui">Settings → Cloud &amp; Storage Backend</span>.</li>
           <li>Set <span class="ui">Storage Backend Type</span> to <span class="ui">VNSync Server (Self-Hosted)</span>.</li>
           <li>Enter the <span class="ui">Server URL</span>, for example <code>http://192.168.1.10:3000</code>.</li>
-          <li>Enter the <code>SECRET</code> value as <span class="ui">Token</span>.</li>
+          <li>Enter the <code>SECRET</code> value as <span class="ui">Server Password</span> and click <span class="ui">Sign In</span>. The password is sent once to issue a unique device token (stored in your OS keychain) and is not saved.</li>
+          <li>Use the <span class="ui">Signed-In Devices</span> list to see registered PCs or sign out a device remotely.</li>
           <li>Click <span class="ui">Test Connection</span>, then <span class="ui">Save Backend</span>.</li>
         </ol>
         <p>Other scripts: <code>bun run dev</code> restarts on file changes, <code>bun run test</code> runs the server tests.</p>
@@ -428,15 +453,19 @@ library/catalog.json                    library backup</code></pre>
         <p>Alternatives with no open port: a VPN such as Tailscale or WireGuard between your devices.</p>
 
         <h3 id="server-api">HTTP API</h3>
-        <p>Every request needs <code>Authorization: Bearer &lt;SECRET&gt;</code>. Wrong token returns 401.</p>
+        <p>Every request needs <code>Authorization: Bearer &lt;token&gt;</code> (either a device token from <code>POST /api/sessions</code> or the master <code>SECRET</code>). Wrong token returns 401.</p>
         <div class="table-wrap">
           <table>
             <thead><tr><th>Request</th><th>Purpose</th></tr></thead>
             <tbody>
               <tr><td><code>GET /api/ping</code></td><td>Health check. Returns <code>{"ok":true}</code>.</td></tr>
+              <tr><td><code>POST /api/sessions</code></td><td>Register a device using the master <code>SECRET</code> and mint a per-device token.</td></tr>
+              <tr><td><code>GET /api/sessions</code></td><td>List signed-in devices and last-seen timestamps.</td></tr>
+              <tr><td><code>DELETE /api/sessions/&lt;id&gt;</code></td><td>Revoke a device token and sign that device out.</td></tr>
               <tr><td><code>GET /api/blob/&lt;key&gt;</code></td><td>Read a stored file. 404 when missing.</td></tr>
               <tr><td><code>PUT /api/blob/&lt;key&gt;</code></td><td>Write a file (atomic). For <code>games/&lt;id&gt;/head.json</code>, send <code>If-Match: &lt;expected head id&gt;</code> or <code>If-None-Match: *</code>. The server returns 412 when the current head is different.</td></tr>
               <tr><td><code>GET /api/games/&lt;id&gt;/history</code></td><td>Retained heads for a game, newest first.</td></tr>
+              <tr><td><code>DELETE /api/games/&lt;id&gt;</code></td><td>Delete all stored snapshots and metadata for a game.</td></tr>
             </tbody>
           </table>
         </div>
@@ -444,19 +473,44 @@ library/catalog.json                    library backup</code></pre>
 <pre><code>curl -H "Authorization: Bearer $SECRET" http://192.168.1.10:3000/api/ping</code></pre>
       </section>
 
+      <section id="security">
+        <h2>App lock &amp; security</h2>
+        <h3>App Lock</h3>
+        <p>Configure App Lock in <span class="ui">Settings → Security</span>:</p>
+        <ul>
+          <li><strong>PIN lock:</strong> set a 4 to 12 digit PIN. VNSync locks automatically when the app starts, or immediately via <span class="ui">Lock Now</span>.</li>
+          <li><strong>Auto-Lock:</strong> lock again after 1, 5, 15, 30, or 60 minutes of inactivity, or only when the app starts.</li>
+          <li><strong>Unlock with Windows Hello:</strong> on Windows devices with Windows Hello set up, unlock with fingerprint, face, or your Windows PIN. Your VNSync PIN always works as a fallback.</li>
+        </ul>
+        <h3>OS Keychain storage</h3>
+        <p>Storage access keys, WebDAV passwords, and VNSync Server device tokens are stored in your operating system's credential store (Windows Credential Manager, macOS Keychain, or Linux Secret Service, with a local fallback on Linux environments without Secret Service).</p>
+      </section>
+
       <section id="settings">
         <h2>Settings reference</h2>
         <h3>General</h3>
         <ul>
-          <li><span class="ui">Device Name</span>: shown on every snapshot.</li>
+          <li><span class="ui">Device Name</span>: shown on every snapshot and in the VNSync Server device list.</li>
           <li><span class="ui">Max Local Vault Snapshots</span>: snapshots kept per game on this device.</li>
           <li><span class="ui">Default Game Library Root Folder</span>: where your games live on this device. VNSync uses it to find games whose path came from another PC. <span class="ui">Remap User Paths</span> applies it to existing games.</li>
         </ul>
+        <h3>Locale Emulation</h3>
+        <ul>
+          <li><span class="ui">Download Locale Remulator</span> (Windows): installs and configures managed Locale Remulator with Japanese, Chinese, and Korean presets.</li>
+          <li><span class="ui">Custom Locale Emulator / Remulator Path</span> (Windows): optionally point to your own <code>LRProc.exe</code> or <code>LEProc.exe</code>.</li>
+        </ul>
         <h3>Automatic Sync Rules</h3>
         <ul>
-          <li><span class="ui">Pull latest saves on Game Launch</span>: fast-forward pull before the game starts.</li>
-          <li><span class="ui">Snapshot &amp; Push on Game Exit</span>: wait for the game to close, snapshot, and upload.</li>
+          <li><span class="ui">Sync before Game Launch</span>: check active storage and fast-forward pull newer saves before the game starts.</li>
+          <li><span class="ui">Snapshot on Game Exit</span>: when the game closes, pack changed saves into a local <code>.tar.zst</code> snapshot (uploaded on the next sync).</li>
           <li><span class="ui">Pre-Restore Safety Vault Backup</span>: local snapshot before any overwrite. Keep this on.</li>
+        </ul>
+        <h3>App Sync &amp; Startup</h3>
+        <ul>
+          <li><span class="ui">Sync When VNSync Opens</span>: sync the library and every game once at startup.</li>
+          <li><span class="ui">Background Sync</span>: periodically sync in the background (every 5 minutes to 3 hours), even when hidden in the tray. Running games are skipped.</li>
+          <li><span class="ui">Launch VNSync on System Startup</span>: start VNSync automatically when you sign in.</li>
+          <li><span class="ui">Start Hidden in System Tray</span>: keep VNSync in the tray when launched at sign-in.</li>
         </ul>
         <h3>System Tray &amp; Window Behavior</h3>
         <ul>
